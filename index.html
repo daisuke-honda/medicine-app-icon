@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<!--
+  薬チェックの入口(GitHub Pages の medicine-app-icon で公開。2026-11-27 本田さん了承)。
+  ホーム画面に紫のカプセルの図柄を出すためのページ。ホーム画面から開くと、このページの中に Apps Script のアプリをはめ込んで表示する。
+  アプリの URL・本人専用の合言葉・薬の名前・記録はここには書かない。リンクの「#」の後ろ(サーバーに送られない部分)で受け取る。
+  元のファイルは Health の medicine/app/icon/。直したら medicine-app-icon にも同じものを置く。
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>薬チェック</title>
+<meta name="apple-mobile-web-app-title" content="薬チェック">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#f4f2fb">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-512.png">
+<style>
+  body { font-family: -apple-system, "Hiragino Sans", sans-serif; text-align: center; padding: 3em 1em; color: #2d2a40; background: #f4f2fb; }
+  img { width: 96px; height: 96px; border-radius: 22px; }
+  body.embed { margin: 0; padding: env(safe-area-inset-top) 0 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+  body.embed iframe { flex: 1; width: 100%; border: 0; }
+  body.embed #fallback { font-size: 11px; color: #8a86a3; padding: 2px 0 calc(2px + env(safe-area-inset-bottom)); }
+</style>
+</head>
+<body>
+<img src="icon-180.png" alt="">
+<p id="msg">薬チェックを開いています…</p>
+<script>
+  // リンクの形:…/medicine-app-icon/#a=<デプロイ ID>&t=<本人の合言葉>
+  // アプリの URL もここには書かない(公開のページなので)。移る先は script.google.com だけに限る
+  var a = /[#&]a=([A-Za-z0-9_-]+)/.exec(location.hash);
+  var t = /[#&]t=([0-9a-f]+)/.exec(location.hash);
+  if (a && t) {
+    var url = "https://script.google.com/macros/s/" + a[1] + "/exec?t=" + t[1];
+    if (navigator.standalone || /[#&]embed=1/.test(location.hash)) {
+      // ホーム画面の図柄から開いたときは、このページの中にアプリをはめ込む(移らない)。
+      // script.google.com を直接開くと Google の「…作成されたものです」の帯とアドレスの帯が出るため。embed=1 は PC で試すとき用
+      document.body.innerHTML =
+        '<iframe id="app" src="' + url + '"></iframe>' +
+        '<a id="fallback" href="' + url + '">開けないときはこちら</a>';
+      document.body.className = "embed";
+    } else {
+      // Safari で開いたときは移らずに止まる(ここで「ホーム画面に追加」すると、カプセルの図柄で入る)
+      document.getElementById("msg").innerHTML =
+        "下の真ん中の共有ボタン(四角に上向きの矢印)→「ホーム画面に追加」→「追加」を押してください。<br><br>" +
+        '<a href="' + url + '" style="display:inline-block;padding:.8em 1.6em;background:#6a4fe0;color:#fff;border-radius:10px;text-decoration:none">このままアプリを開く</a>';
+    }
+  } else {
+    document.getElementById("msg").textContent = "本人専用のリンクから開いてください。";
+  }
+</script>
+</body>
+</html>
