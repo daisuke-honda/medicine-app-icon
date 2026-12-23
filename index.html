@@ -1,76 +1,1081 @@
 <!DOCTYPE html>
-<!--
-  薬チェックの入口(GitHub Pages の medicine-app-icon で公開。2026-11-27 本田さん了承)。
-  ホーム画面に紫のカプセルの図柄を出すためのページ。ホーム画面から開くと、このページの中に Apps Script のアプリをはめ込んで表示する。
-  アプリの URL・本人専用の合言葉・薬の名前・記録はここには書かない。リンクの「#」の後ろ(サーバーに送られない部分)で受け取る。
-  元のファイルは Health の medicine/app/icon/。直したら medicine-app-icon にも同じものを置く。
--->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="薬チェック">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
-<title>薬チェック</title>
-<meta name="apple-mobile-web-app-title" content="薬チェック">
-<meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#f4f2fb">
+<title>薬チェック</title>
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-512.png">
 <style>
-  body { font-family: -apple-system, "Hiragino Sans", sans-serif; text-align: center; padding: 3em 1em; color: #2d2a40; background: #f4f2fb; }
-  img { width: 96px; height: 96px; border-radius: 22px; }
-  body.embed { margin: 0; padding: env(safe-area-inset-top) 0 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
-  body.embed iframe { flex: 1; width: 100%; border: 0; }
-  body.embed #fallback { font-size: 11px; color: #8a86a3; padding: 2px 0 calc(2px + env(safe-area-inset-bottom)); }
-  /* アプリの画面が出るまで、文字を出さずに図柄だけ(2026-12-21〜。「読み込み中」の文字は出さない) */
-  #splash { position: fixed; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; background: #f4f2fb; transition: opacity .25s; }
+  :root { --fg:#2d2a40; --sub:#8a86a3; --bg:#f4f2fb; --card:#fff; --line:#ebe8f5; --accent:#6a4fe0; --accentbg:#efeaff;
+          --capA:#b9a8ff; --capB:#ffd27a; --ok:#2f9e5b; --ng:#ff6b6b; --ngdark:#e04848; --line-green:#06c755; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; color:var(--fg); background:var(--bg); font-size:16px; line-height:1.5; }
+  main { max-width:520px; margin:0 auto; padding:calc(8px + env(safe-area-inset-top)) 12px calc(28px + env(safe-area-inset-bottom)); }
+  button { font-family:inherit; color:inherit; }
+  .top { display:flex; justify-content:space-between; align-items:flex-end; padding:2px 6px 6px; }
+  .top .ttl { font-size:20px; font-weight:800; line-height:1.2; }
+  .sub { font-size:13px; color:var(--sub); }
+  .seg { background:#e4e0f3; border-radius:12px; padding:3px; display:flex; margin-bottom:12px; }
+  .seg button { flex:1; border:0; background:none; padding:9px 0; border-radius:10px; font-size:15px; color:#6c6790; }
+  .seg button.on { background:#fff; color:var(--fg); font-weight:700; box-shadow:0 1px 4px rgba(60,40,120,.12); }
+  .card { background:var(--card); border-radius:22px; padding:14px; margin-bottom:10px; box-shadow:0 4px 14px rgba(70,50,140,.07); }
+  .card.warn { border:2px solid var(--ng); }
+  .card h2 { margin:0 0 8px; font-size:15px; }
+  .cal { padding:12px 8px 10px; }
+  .cal-h { display:flex; justify-content:space-between; align-items:baseline; padding:0 6px 8px; }
+  .cal-h b { font-size:17px; }
+  .cal-g { display:grid; grid-template-columns:repeat(7,1fr); gap:4px 3px; }
+  .cal-wd { text-align:center; font-size:11.5px; color:var(--sub); padding-bottom:2px; }
+  .cal-wd.su { color:#e0707a; } .cal-wd.sa { color:#5d8fd6; }
+  .day { min-height:54px; border-radius:12px; border:0; background:#f6f5fb; padding:4px 1px 3px; display:flex; flex-direction:column; align-items:center; gap:3px; font-family:inherit; color:var(--fg); }
+  .day .n { font-size:11px; color:var(--sub); line-height:1; }
+  .day.out { background:none; } .day.out .n { opacity:.45; } .day.out .mk { opacity:.55; }
+  .day.today { background:#fff; outline:2px solid var(--accent); }
+  .day.today .n { color:var(--accent); font-weight:800; }
+  .day.empty { background:none; pointer-events:none; }
+  .mk { display:flex; flex-wrap:wrap; gap:3px; justify-content:center; align-items:center; min-height:24px; }
+  .gl { width:24px; height:24px; border-radius:50%; display:grid; place-items:center; color:#fff; font-size:13px; font-weight:900; line-height:1; }
+  .dt { width:10px; height:10px; border-radius:50%; }
+  .gl.ok, .dt.ok { background:linear-gradient(180deg,var(--capA) 50%,var(--capB) 50%); }
+  .gl.ng, .dt.ng { background:#fff; border:2px solid #ff9a9a; color:var(--ng); }
+  .gl.wait, .dt.wait { background:#fff; border:2px solid #d9d5ec; color:var(--sub); }
+  .dt.ng, .dt.wait { border-width:1.5px; }
+  .gl.press { background:#fff; border:2px dashed var(--accent); animation:pulse 1.6s infinite; }
+  .day .tm { font-size:9.5px; color:var(--sub); line-height:1; }
+  .day .fx { font-size:8px; color:var(--sub); }
+  @keyframes pulse { 50% { box-shadow:0 0 0 4px rgba(106,79,224,.15); } }
+  .help { text-align:center; font-size:12.5px; color:var(--sub); margin:10px 4px 0; }
+  .legend { display:flex; justify-content:center; gap:9px; flex-wrap:wrap; font-size:11.5px; color:var(--sub); margin:8px 2px 0; }
+  .legend i { display:inline-block; width:9px; height:9px; border-radius:3px; margin-right:3px; vertical-align:-1px; }
+  .med { padding:12px 2px; border-top:1px solid var(--line); }
+  .med:first-of-type { border-top:0; padding-top:2px; }
+  .med .h { display:flex; align-items:center; gap:10px; }
+  .med .nm { flex:1; min-width:0; font-size:17px; font-weight:700; word-break:break-all; }
+  .med .nm small { font-size:13px; color:var(--sub); font-weight:600; margin-left:6px; }
+  .take { border:0; border-radius:12px; background:var(--accent); color:#fff; font-size:16px; font-weight:800; padding:11px 18px; white-space:nowrap; }
+  .take.late { background:var(--ngdark); }
+  .undo { border:1px solid var(--line); background:#fff; border-radius:9px; color:var(--sub); font-size:13px; padding:6px 10px; white-space:nowrap; }
+  .facts { display:flex; gap:8px; margin-top:8px; }
+  .fact { flex:1; background:var(--bg); border-radius:12px; padding:8px 10px; }
+  .fact .k { font-size:11.5px; color:var(--sub); }
+  .fact .v { font-size:18px; font-weight:800; }
+  .fact .v small { font-size:12px; font-weight:600; color:var(--sub); }
+  .fact .v.ok { color:var(--ok); } .fact .v.ng { color:var(--ngdark); }
+  :root { --gold1:#ffe27a; --gold2:#f5a623; --safe:#62b8ec; --late:#ff9f4a; --bad:#ef5350; }
+  .g-perfect { background:linear-gradient(160deg,var(--gold1),var(--gold2)); color:#fff; text-shadow:0 1px 2px rgba(150,80,0,.45); box-shadow:inset 0 -3px 0 rgba(0,0,0,.08); }
+  .g-safe { background:var(--safe); color:#fff; }
+  .g-late { background:var(--late); color:#fff; }
+  .g-bad { background:var(--bad); color:#fff; }
+  .g-miss { background:#fff; border:2px solid var(--bad); color:var(--bad); }
+  .pill { display:inline-block; border-radius:99px; padding:2px 9px; font-size:12.5px; font-weight:800; color:#fff; background:var(--sub); }
+  .pill.perfect { background:linear-gradient(160deg,var(--gold1),var(--gold2)); text-shadow:0 1px 1px rgba(150,80,0,.4); }
+  .pill.safe { background:var(--safe); } .pill.late { background:var(--late); } .pill.bad, .pill.miss { background:var(--bad); }
+  :root { --ai:#2b4a7a; --ai2:#24406b; --kinari:#f6f1e4; --tea:#6b6457; --shu:#c8442f; }
+  .trip { background:linear-gradient(160deg,var(--kinari),#fff 78%); padding:10px 12px 9px; cursor:pointer; }
+  .trip .l1 { display:flex; align-items:baseline; gap:6px; font-size:12px; color:var(--tea); white-space:nowrap; }
+  .trip .l1 .who { font-weight:700; color:var(--fg); }
+  .trip .l1 .open { margin-left:auto; font-size:10px; color:var(--sub); }
+  .trip .here { display:flex; align-items:baseline; gap:8px; margin-top:1px; white-space:nowrap; overflow:hidden; }
+  .trip .here b { font-size:21px; font-weight:900; color:var(--ai2); letter-spacing:1px; }
+  .trip .here small { font-size:12px; color:var(--tea); overflow:hidden; text-overflow:ellipsis; }
+  .trip .road { position:relative; height:16px; margin:8px 6px 0; }
+  .trip .road::before { content:''; position:absolute; left:0; right:0; top:7px; height:2px; background:#ddd3bd; }
+  .trip .road .fill { position:absolute; top:6px; height:4px; background:var(--ai); border-radius:2px; }
+  .trip .road i { position:absolute; top:5px; width:6px; height:6px; margin-left:-3px; border-radius:50%; background:#fff; border:1px solid #c9bea5; }
+  .trip .road i.on { background:var(--ai); border-color:var(--ai); }
+  .trip .road .me { position:absolute; top:0; width:16px; height:16px; margin-left:-8px; border-radius:50%; background:var(--shu); border:3px solid #fff; box-shadow:0 0 0 1px var(--shu); }
+  .trip .ends { position:relative; height:14px; font-size:10px; color:#8a8170; margin:1px 6px 0; }
+  .trip .ends span { position:absolute; top:0; white-space:nowrap; }
+  .trip .ends .a { left:-6px; } .trip .ends .b { right:-6px; } .trip .ends .m { transform:translateX(-50%); }
+  .trip .l3 { font-size:12.5px; font-weight:700; color:#3f3a30; margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .trip .l3 span { font-weight:500; color:var(--tea); }
+  .trip .more { margin-top:8px; border-top:1px solid #e6dcc6; padding-top:8px; }
+  .trip .more .ln { font-size:12.5px; color:#4a4538; margin-bottom:3px; }
+  .trip .stns { display:grid; grid-template-columns:repeat(4,1fr); gap:1px 6px; font-size:11.5px; margin-top:8px; padding:6px 8px; background:rgba(255,255,255,.75); border-radius:12px; }
+  .trip .stns span { color:#a59c88; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .trip .stns span.on { color:var(--ai2); }
+  .trip .stns span.at { color:var(--shu); font-weight:900; }
+  .trip .note { margin-top:8px; font-size:12px; color:var(--tea); }
+  .trip .rds { display:flex; flex-wrap:wrap; align-items:center; gap:2px 4px; font-size:12px; margin:2px 0 6px; color:#a59c88; }
+  .trip .rds span.on { color:var(--ai2); } .trip .rds span.at { color:var(--shu); font-weight:900; } .trip .rds i { font-style:normal; color:#c9bea5; }
+  .trip .mapw { margin-top:8px; max-height:300px; overflow:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; border-radius:12px; background:#e6edf2; }
+  .trip .map { display:block; max-width:none; }
+  .trip .maphint { font-size:12px; color:var(--tea); text-align:center; margin-top:4px; }
+  .trip .map .sea { fill:#e6edf2; }
+  .trip .map .land { fill:#f4eedd; stroke:#cbbf9f; stroke-linejoin:round; }
+  .trip .map .all { fill:none; stroke:#c9bea5; stroke-linejoin:round; stroke-linecap:round; }
+  .trip .map .walk { fill:none; stroke:var(--ai); stroke-linejoin:round; stroke-linecap:round; }
+  .trip .map circle { fill:#fff; stroke:#b3a88e; stroke-width:0.6; }
+  .trip .map circle.on { fill:var(--ai); stroke:#fff; }
+  .trip .map circle.me { fill:var(--shu); stroke:#fff; }
+  .trip .map .lb text { font-weight:500; fill:#9a917f; paint-order:stroke; stroke:#f4eedd; stroke-linejoin:round; }
+  .trip .map .lead line { stroke:#b3a88e; }
+  .trip .map .lb text.on { fill:var(--ai); font-weight:700; }
+  .trip .map .lb text.at { fill:var(--shu); font-weight:900; }
+  .trip .l1 .cnt { margin-left:auto; font-weight:800; color:var(--ai2); font-size:13px; } .trip .l1 .cnt + .open { margin-left:2px; }
+  .trip .more.usa { color:#4a4538; font-weight:400; font-size:12.5px; cursor:default; padding:8px 0 0; }
+  .usa h4 { margin:14px 0 4px; font-size:13.5px; color:var(--ai2); } .usa h4 small { font-weight:500; color:var(--tea); margin-left:6px; font-size:12px; }
+  .usmap { display:block; width:100%; height:auto; border-radius:12px; background:#e6edf2; }
+  .st path { fill:#f4eedd; stroke:#cbbf9f; stroke-width:.7px; vector-effect:non-scaling-stroke; stroke-linejoin:round; }
+  .st path.on { fill:#aebfdb; stroke:#f6f1e4; } .st path.at { fill:#eeb9ab; stroke:#f6f1e4; }
+  .usmap .fr { fill:none; stroke:#b9c4cd; stroke-width:1px; vector-effect:non-scaling-stroke; }
+  .usmap .rt, .map .fly { fill:none; stroke:var(--ai); stroke-linejoin:round; stroke-linecap:round; }
+  .usmap .rt { stroke-width:1.8px; vector-effect:non-scaling-stroke; } .usmap .rt.f { stroke-dasharray:3 4; }
+  .pm { stroke:#fff; } .pm.me { fill:var(--shu); } .trip .map circle.pm.ot, .pm.ot { fill:#3d7a55; stroke:#fff; }
+  .pn { font-weight:800; paint-order:stroke; stroke:#fff; stroke-linejoin:round; } .pn.me { fill:var(--shu); } .pn.ot { fill:#3d7a55; }
+  .trip .map .fly { stroke:#c9bea5; } .trip .map .fly.on { stroke:var(--ai); }
+  .trip .map .sn { fill:#b5a883; letter-spacing:1px; font-weight:500; text-anchor:middle; }
+  .legs { display:grid; grid-template-columns:repeat(8,1fr); gap:5px; }
+  .legs button { border:1.5px solid #e0d6be; background:rgba(255,255,255,.7); color:#a59c88; border-radius:9px; padding:8px 0; font-size:14px; font-weight:800; }
+  .legs button.on { background:#dfe6f1; border-color:#dfe6f1; color:var(--ai2); } .legs button.at { color:var(--shu); border-color:#eeb9ab; }
+  .legs button.sel { background:var(--ai2); border-color:var(--ai2); color:#fff; }
+  .twns { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .twns > * { border-radius:9px; padding:6px 9px; font-size:12.5px; font-family:inherit; line-height:1.3; }
+  .twns button { border:1.5px solid #b9c7de; background:#fff; color:var(--ai2); font-weight:700; } .twns button.at { border-color:var(--shu); color:var(--shu); }
+  .twns span { color:#a59c88; border:1.5px dashed #e0d6be; }
+  .sts { display:flex; flex-wrap:wrap; gap:3px 11px; font-size:12px; padding:8px 10px; background:rgba(255,255,255,.75); border-radius:12px; }
+  .sts span { color:#b3aa96; white-space:nowrap; } .sts span.on { color:var(--ai2); font-weight:700; } .sts span.at { color:var(--shu); font-weight:900; }
+  .tclose { display:block; width:100%; margin-top:12px; border:0; border-radius:10px; background:#ece5d3; color:var(--tea); font-size:13px; font-weight:700; padding:10px; }
+  .plate { display:inline-block; border:2.5px solid var(--ai2); border-radius:9px; background:#fff; color:var(--ai2); padding:4px 16px 5px; text-align:center; line-height:1.15; max-width:100%; }
+  .plate small { display:block; font-size:10px; letter-spacing:2px; font-weight:700; color:var(--shu); white-space:nowrap; }
+  .plate b { display:block; font-size:23px; font-weight:900; letter-spacing:1.5px; font-family:"Arial Narrow","Helvetica Neue",Arial,sans-serif; } .plate b.l { font-size:18px; letter-spacing:.5px; }
+  .tcard { background:#fff; border:1px solid #e6dcc6; border-radius:14px; padding:10px 12px; margin:8px 0; }
+  .tcard .hd { display:flex; align-items:center; gap:10px; } .tcard .hd .nm2 { font-size:17px; font-weight:900; color:var(--ai2); line-height:1.25; } .tcard .hd .nm2 small { display:block; font-size:12px; font-weight:500; color:var(--tea); }
+  .tcard .hd .plate { flex:none; max-width:58%; padding:3px 10px 4px; } .tcard .hd .plate b { font-size:17px; } .tcard .hd .plate b.l { font-size:13px; }
+  .tc { display:grid; grid-template-columns:auto 1fr; gap:4px 9px; margin:9px 0 0; font-size:13.5px; line-height:1.5; text-align:left; color:#3f3a30; }
+  .tc i { font-style:normal; font-size:11px; font-weight:700; color:#fff; background:var(--ai); border-radius:5px; padding:1px 6px; height:19px; line-height:17px; margin-top:1px; white-space:nowrap; text-align:center; }
+  .tc i.k2 { background:#b07a2e; } .tc i.k3 { background:#6b8f71; }
+  #fx .box { max-height:90vh; overflow:auto; }
+  #fx .plate { margin:0 auto; animation:plt .45s cubic-bezier(.2,1.6,.4,1); } #fx .plate.go { border-color:var(--tea); color:var(--tea); }
+  @keyframes plt { from { transform:translateY(-24px) scale(1.25); opacity:0; } to { transform:none; opacity:1; } }
+  #fx .ns { display:inline-block; margin-top:8px; background:#fbe9e4; color:var(--shu); border-radius:99px; padding:4px 14px; font-weight:900; font-size:15px; }
+  #fx .tc { margin:10px 2px 4px; } #fx .ln.up.us { color:var(--shu); } #fx .box q { display:inline-block; quotes:none; }
+  .chance { margin-top:8px; border-radius:12px; padding:8px 10px; display:flex; align-items:center; gap:8px; font-size:14px; background:#fff7e0; }
+  .chance.safe { background:#e6f4fd; } .chance.late, .chance.bad { background:#ffecec; } .chance.early { background:var(--bg); }
+  .chance .big { font-size:18px; font-weight:900; white-space:nowrap; }
+  .chance .rest { margin-left:auto; text-align:right; font-size:12px; color:var(--sub); white-space:nowrap; }
+  .chance .rest b { display:block; font-size:16px; color:var(--fg); }
+  .chance.late .rest b, .chance.bad .rest b { color:var(--ngdark); }
+  .tline { display:flex; height:6px; border-radius:99px; overflow:hidden; margin-top:6px; position:relative; }
+  .tline i { display:block; height:100%; }
+  .tline .now { position:absolute; top:-3px; width:3px; height:12px; background:var(--fg); border-radius:2px; }
+  #fx { position:fixed; inset:0; z-index:40; display:none; align-items:center; justify-content:center; background:rgba(30,20,60,.55); overflow:hidden; }
+  #fx .box { background:#fff; border-radius:26px; padding:26px 22px 20px; width:min(86vw,360px); text-align:center; box-shadow:0 20px 50px rgba(0,0,0,.25); animation:pop .45s cubic-bezier(.2,1.6,.4,1); }
+  #fx.badfx .box { animation:pop .3s ease-out, shake .5s .3s; }
+  #fx .ic { font-size:54px; line-height:1; }
+  #fx .seal { width:88px; height:88px; margin:0 auto 6px; border-radius:50%; border:3px solid var(--shu); color:var(--shu); display:grid; place-items:center;
+              font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif; font-weight:900; writing-mode:vertical-rl; letter-spacing:2px; line-height:1;
+              transform:rotate(-8deg); animation:stamp .5s cubic-bezier(.2,1.6,.4,1); }
+  #fx .seal.step { border-color:var(--ai); color:var(--ai); }
+  @keyframes stamp { from { transform:scale(2.2) rotate(-8deg); opacity:0; } to { transform:scale(1) rotate(-8deg); opacity:1; } }
+  #fx .gain { font-size:30px; font-weight:900; color:var(--ai2); line-height:1.1; margin:6px 0 2px; }
+  #fx .fbar { height:9px; border-radius:99px; background:#e6dcc6; margin:8px 14px 2px; overflow:hidden; }
+  #fx .fbar i { display:block; height:100%; border-radius:99px; background:var(--ai); transition:width 1.1s ease-out; }
+  #fx .ln.nt { font-size:13.5px; color:var(--tea); }
+  #fx .lb { font-size:30px; font-weight:900; margin-top:6px; }
+  #fx .ln { font-size:15px; margin-top:6px; }
+  #fx .ln.up { font-size:18px; font-weight:900; color:var(--accent); }
+  #fx .ln.down { color:var(--bad); font-weight:700; }
+  #fx .tap { font-size:12px; color:var(--sub); margin-top:14px; }
+  #fx .cf { position:absolute; top:-20px; width:10px; height:14px; border-radius:2px; animation:fall linear forwards; }
+  @keyframes pop { from { transform:scale(.5); opacity:0; } to { transform:scale(1); opacity:1; } }
+  @keyframes shake { 20%,60% { transform:translateX(-10px); } 40%,80% { transform:translateX(10px); } }
+  @keyframes fall { to { transform:translateY(110vh) rotate(720deg); } }
+  .msg { display:flex; gap:10px; align-items:center; font-size:14px; }
+  .msg .ic { width:32px; height:32px; border-radius:50%; background:var(--line-green); color:#fff; display:grid; place-items:center; font-size:11px; font-weight:800; flex:none; }
+  .msg .tx { flex:1; }
+  .linkcode { font-size:34px; font-weight:800; letter-spacing:6px; text-align:center; margin:6px 0 10px; color:var(--accent); }
+  .more { display:block; margin:6px auto 0; border:0; background:none; color:var(--accent); font-size:14px; font-weight:700; padding:10px; }
+  .empty { text-align:center; color:var(--sub); padding:20px 8px; }
+  .loading { color:var(--sub); text-align:center; padding:60px 0; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { padding:8px 6px; border-top:1px solid var(--line); text-align:left; vertical-align:top; }
+  th { color:var(--sub); font-weight:600; border-top:0; }
+  td .miss { font-size:12px; color:var(--ngdark); }
+  td .pt { font-size:13px; font-weight:800; } td .pt.plus { color:var(--gold2); } td .pt.minus { color:var(--ngdark); }
+  .cell-ok { color:var(--ok); font-weight:700; } .cell-ng { color:var(--ngdark); font-weight:700; } .cell-none { color:var(--sub); }
+  #sheet { position:fixed; inset:0; background:rgba(30,20,60,.35); display:none; align-items:flex-end; z-index:20; }
+  #sheet .panel { background:#fff; width:100%; border-radius:18px 18px 0 0; padding:20px 16px calc(18px + env(safe-area-inset-bottom)); }
+  #sheet .panel p { margin:0 0 16px; font-size:16px; }
+  #sheet .btns { display:flex; gap:10px; }
+  #sheet .btns button { flex:1; padding:13px; font-size:15px; border-radius:12px; border:1px solid var(--line); background:#fff; }
+  #sheet .btns .yes { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:800; }
+  #sheet .btns .yes.danger { background:var(--ngdark); border-color:var(--ngdark); }
+  .stock { display:flex; align-items:center; gap:8px; margin-top:8px; padding:6px 10px; border-radius:12px; background:var(--bg); }
+  .stock .sk { flex:1; min-width:0; }
+  .stock .k { font-size:11.5px; color:var(--sub); }
+  .stock .v { font-size:17px; font-weight:800; line-height:1.3; white-space:nowrap; }
+  .stock .v small { font-size:12px; font-weight:600; color:var(--sub); }
+  .stock.warn { background:#fff1e0; } .stock.warn .v { color:#d9822b; }
+  .stock.danger, .stock.out { background:#ffecec; } .stock.danger .v, .stock.out .v { color:var(--ngdark); }
+  .stock.none { font-size:13px; color:var(--sub); }
+  .stock.none span { flex:1; }
+  #edit { position:fixed; inset:0; background:rgba(30,20,60,.35); display:none; align-items:flex-end; z-index:21; }
+  #edit .panel { background:#fff; width:100%; max-width:520px; margin:0 auto; border-radius:18px 18px 0 0; padding:20px 16px calc(18px + env(safe-area-inset-bottom)); }
+  #edit h3 { margin:0 0 4px; font-size:17px; }
+  #edit .now { font-size:14px; color:var(--sub); margin-bottom:12px; }
+  #edit label { display:block; font-size:13px; color:var(--sub); margin-bottom:4px; }
+  #edit input[type=time] { width:100%; font-size:26px; font-weight:800; padding:8px 12px; border:2px solid var(--line); border-radius:12px; font-family:inherit; color:var(--fg); background:#fff; }
+  #edit .hint { font-size:12.5px; color:var(--sub); margin:8px 0 14px; }
+  #edit .btns { display:flex; gap:10px; }
+  #edit .btns button { flex:1; padding:13px; font-size:15px; border-radius:12px; border:1px solid var(--line); background:#fff; }
+  #edit .btns .yes { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:800; }
+  #edit .del { display:block; margin:12px auto 0; border:0; background:none; color:var(--ngdark); font-size:14px; padding:8px; }
+  #main.stale { opacity:.45; transition:opacity .2s; }
+  #toast { position:fixed; left:50%; bottom:calc(24px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:#2d2a40; color:#fff; padding:10px 16px; border-radius:10px; font-size:14px; display:none; z-index:30; max-width:90%; }
+  #splash { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: #f4f2fb; transition: opacity .25s; }
   #splash img { width: 72px; height: 72px; border-radius: 16px; animation: breathe 1.6s ease-in-out infinite; }
   #splash.gone { opacity: 0; pointer-events: none; }
   @keyframes breathe { 50% { transform: scale(.94); opacity: .7; } }
   @media (prefers-reduced-motion: reduce) { #splash img { animation: none; } }
+  #intro { position: fixed; inset: 0; z-index: 60; background: #f4f2fb; text-align: center; padding: 3em 1.2em; font-size: 16px; line-height: 1.7; }
+  #intro img { width: 96px; height: 96px; border-radius: 22px; }
+  #intro button { margin-top: 1.2em; padding: .8em 1.6em; background: #6a4fe0; color: #fff; border: 0; border-radius: 10px; font-size: 16px; }
 </style>
 </head>
 <body>
-<img src="icon-180.png" alt="">
-<p id="msg">薬チェックを開いています…</p>
+<main id="main"></main>
+<div id="sheet"><div class="panel"><p id="sheet-text"></p><div class="btns"><button id="sheet-no">戻る</button><button class="yes" id="sheet-yes">はい</button></div></div></div>
+<div id="edit"><div class="panel" id="edit-panel"></div></div>
+<div id="toast"></div>
+<div id="fx"></div>
+
+<div id="splash"><img src="icon-180.png" alt=""></div>
 <script>
-  // リンクの形:…/medicine-app-icon/#a=<デプロイ ID>&t=<本人の合言葉>
-  // アプリの URL もここには書かない(公開のページなので)。移る先は script.google.com だけに限る
+(function () {
   var a = /[#&]a=([A-Za-z0-9_-]+)/.exec(location.hash);
   var t = /[#&]t=([0-9a-f]+)/.exec(location.hash);
-  if (a && t) {
-    var url = "https://script.google.com/macros/s/" + a[1] + "/exec?t=" + t[1];
-    if (navigator.standalone || /[#&]embed=1/.test(location.hash)) {
-      // ホーム画面の図柄から開いたときは、このページの中にアプリをはめ込む(移らない)。
-      // script.google.com を直接開くと Google の「…作成されたものです」の帯とアドレスの帯が出るため。embed=1 は PC で試すとき用
-      document.body.innerHTML =
-        '<iframe id="app" src="' + url + '"></iframe>' +
-        '<a id="fallback" href="' + url + '">開けないときはこちら</a>' +
-        '<div id="splash"><img src="icon-180.png" alt=""></div>';
-      document.body.className = "embed";
-      // アプリが画面を出したら「medicine-ready」とだけ知らせてくる(Google のアプリの枠 *.googleusercontent.com から)→ 図柄を消す。
-      // 合図が来ないとき(前の版のアプリ・とても遅いとき)も隠したままにしない:枠を読み終えて4秒、または最初から15秒で消す
-      var splash = document.getElementById("splash");
-      var hide = function () {
-        if (splash.className === "gone") return;
-        splash.className = "gone";
-        setTimeout(function () { splash.style.display = "none"; }, 300);
-      };
-      window.addEventListener("message", function (e) {
-        if (e.data === "medicine-ready" && /^https:\/\/[a-z0-9-]+\.googleusercontent\.com$/.test(e.origin)) hide();
-      });
-      document.getElementById("app").addEventListener("load", function () { setTimeout(hide, 4000); });
-      setTimeout(hide, 15000);
-    } else {
-      // Safari で開いたときは移らずに止まる(ここで「ホーム画面に追加」すると、カプセルの図柄で入る)
-      document.getElementById("msg").innerHTML =
-        "下の真ん中の共有ボタン(四角に上向きの矢印)→「ホーム画面に追加」→「追加」を押してください。<br><br>" +
-        '<a href="' + url + '" style="display:inline-block;padding:.8em 1.6em;background:#6a4fe0;color:#fff;border-radius:10px;text-decoration:none">このままアプリを開く</a>';
-    }
-  } else {
-    document.getElementById("msg").textContent = "本人専用のリンクから開いてください。";
+  var splash = document.getElementById("splash");
+  var hide = function () {
+    if (splash.className === "gone") return;
+    splash.className = "gone";
+    setTimeout(function () { splash.style.display = "none"; }, 300);
+  };
+  setTimeout(hide, 15000);
+  window.addEventListener("hashchange", function () { location.reload(); });   // 別の人のリンクに変えたとき
+  if (!a || !t) {
+    hide();
+    window.MC = { wait: true, ready: hide };
+    document.getElementById("main").innerHTML = '<div class="empty">本人専用のリンクから開いてください。</div>';
+    return;
   }
+  var exec = "https://script.google.com/macros/s/" + a[1] + "/exec";
+  var home = navigator.standalone || /[#&]embed=1/.test(location.hash) || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
+  window.MC = { api: exec, token: t[1], ready: hide, fallback: exec + "?t=" + t[1], wait: !home };
+  if (!home) {
+    hide();
+    var box = document.createElement("div");
+    box.id = "intro";
+    box.innerHTML = '<img src="icon-180.png" alt=""><p>下の真ん中の共有ボタン(四角に上向きの矢印)→「ホーム画面に追加」→「追加」を押してください。</p>' +
+      '<button type="button">このままアプリを開く</button>';
+    document.body.appendChild(box);
+    box.querySelector("button").onclick = function () { box.remove(); if (window.MC.start) window.MC.start(); else window.MC.wait = false; };
+  }
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
+})();
+</script>
+<script>
+const SHELL = !!window.MC;
+const TOKEN = SHELL ? window.MC.token : document.getElementById('tk').textContent.trim();
+const api = (() => {
+  const gas = (fn, ...args) => new Promise((resolve, reject) =>
+    google.script.run.withSuccessHandler(resolve).withFailureHandler(e => reject(new Error(e && e.message || e)))[fn](...args));
+  const NET = 'つながりませんでした。電波のよい所でもう一度ためしてください';
+  const netErr = () => Object.assign(new Error(NET), { net: true });
+  const post = async (fn, args, withToday) => {
+    let res;
+    try {
+      res = await fetch(window.MC.api, { method: 'POST', body: JSON.stringify({ t: TOKEN, fn, args, withToday: !!withToday }) });
+    } catch (e) { throw netErr(); }
+    let j;
+    try { j = await res.json(); } catch (e) { throw netErr(); }
+    if (!j || !j.ok) throw new Error((j && j.error) || NET);
+    if (j.today) j.r.today = j.today;
+    return j.r;
+  };
+  const call = (fn, args, withToday) => SHELL ? post(fn, args, withToday) : gas('api_' + fn, TOKEN, ...args);
+  return {
+    getToday: () => call('getToday', []),
+    take: (scheduleId, date) => call('take', [scheduleId, date], true),
+    undo: (scheduleId, date) => call('undo', [scheduleId, date], true),
+    setTime: (scheduleId, date, hhmm) => call('setTime', [scheduleId, date, hhmm], true),
+    addStock: (scheduleId, action, qty) => call('addStock', [scheduleId, action, qty], true),
+    getHistory: () => call('getHistory', []),
+    getLinkCode: () => call('getLinkCode', []),
+  };
+})();
+const cache = (() => {
+  const key = (k) => 'mc1:' + k + ':' + TOKEN.slice(-12);
+  return {
+    get(k) { if (!SHELL) return null; try { return JSON.parse(localStorage.getItem(key(k))); } catch (e) { return null; } },
+    set(k, v) { if (!SHELL) return; try { localStorage.setItem(key(k), JSON.stringify(v)); } catch (e) {   } },
+  };
+})();
+const WD = '日月火水木金土';
+const state = { view: 'week', data: null, who: null, busy: false, link: null, clockGap: 0, tripOpen: false, leg: null, pastOpen: false };
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const wdOf = (ds) => { const [y, m, d] = ds.split('-').map(Number); return WD[new Date(y, m - 1, d).getDay()]; };
+const dlabel = (ds) => { const [, m, d] = ds.split('-').map(Number); return `${m}/${d}(${wdOf(ds)})`; };
+const hm = (iso) => { const s = (iso || '').slice(11, 16); return s.startsWith('0') ? s.slice(1) : s; };
+const nowMs = () => Date.now() + state.clockGap;
+function dayWord(iso, p) {
+  const d = (iso || '').slice(0, 10), t = p || state.data;
+  if (d === t.today) return '今日';
+  if (d === t.yesterday) return 'きのう';
+  return dlabel(d);
+}
+const tzTag = (p) => p && p.tz && p.tz !== state.data.me.tz ? `(${p.tzName})` : '';
+function dur(min) { const h = Math.floor(min / 60), m = min % 60; return (h ? h + '時間' : '') + (m || !h ? m + '分' : ''); }
+function since(iso) {
+  const min = Math.max(0, Math.floor((nowMs() - new Date(iso).getTime()) / 60000));
+  if (min < 60) return `${min}<small>分</small>`;
+  const h = Math.floor(min / 60), m = min % 60;
+  if (h < 48) return `${h}<small>時間</small>${m ? `${m}<small>分</small>` : ''}`;
+  return `${Math.floor(h / 24)}<small>日</small>${h % 24}<small>時間</small>`;
+}
+function toast(text) {
+  const t = $('#toast'); t.textContent = text; t.style.display = 'block';
+  clearTimeout(toast._h); toast._h = setTimeout(() => (t.style.display = 'none'), 3000);
+}
+function ask(text, yesLabel, danger) {
+  return new Promise(res => {
+    $('#sheet-text').innerHTML = text;
+    $('#sheet-yes').textContent = yesLabel || 'はい';
+    $('#sheet-yes').className = 'yes' + (danger ? ' danger' : '');
+    $('#sheet').style.display = 'flex';
+    const done = (v) => { $('#sheet').style.display = 'none'; $('#sheet-yes').onclick = $('#sheet-no').onclick = null; res(v); };
+    $('#sheet-yes').onclick = () => done(true); $('#sheet-no').onclick = () => done(false);
+  });
+}
+async function load() {
+  clearTimeout(load._h);
+  try {
+    show(await api.getToday());
+  } catch (e) {
+    if (e.net && state.data) { if (state.view === 'week') toast(e.message); }
+    else $('#main').innerHTML = `<div class="empty">${esc(e.message)}</div>` +
+      (SHELL && e.net ? `<a class="more" style="display:block;text-align:center" href="${esc(window.MC.fallback)}">開けないときはこちら</a>` : '');
+  }
+  ready();
+  clearTimeout(load._h);
+  if (state.view === 'week') load._h = setTimeout(load, 60000);
+}
+function show(d, old) {
+  state.data = d;
+  state.stale = !!old;
+  state.clockGap = old ? (old.gap || 0) : new Date(d.now).getTime() - Date.now();
+  if (!old) cache.set('today', { d, gap: state.clockGap });
+  if (!state.who || !d.people.some(p => p.personId === state.who)) state.who = d.me.personId;
+  if (state.view === 'week') render();
+}
+function oldDay() {
+  const d = state.data;
+  if (!state.stale || !d) return false;
+  return new Date(nowMs() + d.me.offsetMin * 60000).toISOString().slice(0, 10) !== d.today;
+}
+function ready() {
+  if (ready.done) return;
+  ready.done = true;
+  if (SHELL) { try { window.MC.ready(); } catch (e) {   } return; }
+  try { if (window.top !== window) window.top.postMessage('medicine-ready', 'https://daisuke-honda.github.io'); } catch (e) {   }
+}
+function glyph(c, mine, isToday, big) {
+  const g = c.state === 'ok' ? (c.grade ? 'g-' + c.grade : 'ok') : c.state === 'ng' ? (c.grade === 'miss' ? 'g-miss' : 'ng') : c.state === 'wait' ? 'wait' : '';
+  if (!g) return '';
+  const mark = c.state === 'ok' ? (c.grade === 'perfect' ? '★' : '✓') : c.state === 'ng' ? '×' : '';
+  if (!big) return `<i class="dt ${g}"></i>`;
+  return `<i class="gl ${g}${mine && isToday && c.state !== 'ok' ? ' press' : ''}">${mark}</i>`;
+}
+function dayHtml(ds, rows, mine) {
+  const p = state.data.people.find(x => x.personId === state.who), mon = p.month;
+  const out = ds < mon.first || ds > mon.last;
+  const cells = rows.map(r => r.cells.find(c => c.date === ds)).filter(c => c && c.state !== 'none');
+  const isToday = ds === p.today;
+  let mk = '', tm = '';
+  if (cells.length === 1) {
+    mk = glyph(cells[0], mine, isToday, true);
+    if (cells[0].state === 'ok') tm = `<span class="tm">${hm(cells[0].takenAt)}${cells[0].fixed ? '<span class="fx">✎</span>' : ''}</span>`;
+  } else if (cells.length > 1) {
+    mk = cells.map(c => glyph(c, mine, isToday, false)).join('');
+    const n = cells.filter(c => c.state === 'ok').length;
+    tm = `<span class="tm">${n}/${cells.length}</span>`;
+  }
+  const num = isToday ? '今日' : Number(ds.slice(8));
+  if (!cells.length) return `<button class="day${out ? ' out' : ''}${isToday ? ' today' : ''}" data-day="${ds}"><span class="n">${num}</span><span class="mk"></span></button>`;
+  return `<button class="day${out ? ' out' : ''}${isToday ? ' today' : ''}" data-day="${ds}"><span class="n">${num}</span><span class="mk">${mk}</span>${tm}</button>`;
+}
+function daySheet(ds) {
+  const d = state.data, p = d.people.find(x => x.personId === state.who), mine = p.isMe;
+  const rows = p.month.rows.filter(r => (r.cells.find(c => c.date === ds) || { state: 'none' }).state !== 'none');
+  const box = $('#edit');
+  const close = () => { box.style.display = 'none'; $('#edit-panel').innerHTML = ''; };
+  let html = `<h3>${dlabel(ds)}${ds === p.today ? ' 今日' : ds === p.yesterday ? ' きのう' : ''}${mine ? '' : ' ・' + esc(p.name) + ' さん' + esc(tzTag(p))}</h3>`;
+  if (!mine && tzTag(p)) html += `<div class="now">${esc(p.tzName)}の日付と時刻です</div>`;
+  if (!rows.length) html += '<div class="now">この日の薬はありません</div>';
+  rows.forEach(r => {
+    const c = r.cells.find(x => x.date === ds);
+    const canEdit = mine && (ds === d.today || ds === d.yesterday);
+    let st;
+    if (c.state === 'ok') st = `<b>${hm(c.takenAt)}</b> に飲んだ${c.fixed ? ' ✎' : ''} ${c.grade ? `<span class="pill ${c.grade}">${esc(c.label)}</span>` : ''}`;
+    else if (c.state === 'ng') st = c.grade === 'miss' ? '<span class="pill miss">飲み忘れ</span>' : '<b style="color:var(--ngdark)">まだ</b>(時間を過ぎています)';
+    else if (c.state === 'wait') st = 'これから';
+    else st = '予定';
+    let btn = '';
+    if (canEdit && c.state === 'ok') btn = `<button class="undo" data-act="edit" data-s="${esc(r.scheduleId)}">時刻を直す</button>`;
+    else if (canEdit && (c.state === 'ng' || c.state === 'wait') && ds === d.today) btn = `<button class="take${c.state === 'ng' && pastPerfect(r) ? ' late' : ''}" data-act="take" data-s="${esc(r.scheduleId)}">飲んだ</button>`;
+    else if (canEdit && c.state === 'ng') btn = `<button class="take late" data-act="edit" data-s="${esc(r.scheduleId)}">飲んだ</button>`;
+    html += `<div class="med" style="padding:10px 0"><div class="h"><span class="nm">${esc(r.medName)}<small>${esc(r.time.replace(/^0/, ''))}</small><div style="font-size:13px;font-weight:500;margin-top:2px">${st}</div></span>${btn}</div></div>`;
+  });
+  html += '<div class="btns" style="margin-top:12px"><button id="dy-no">閉じる</button></div>';
+  $('#edit-panel').innerHTML = html;
+  box.style.display = 'flex';
+  box.onclick = (e) => { if (e.target === box) close(); };
+  $('#dy-no').onclick = close;
+  $('#edit-panel').querySelectorAll('[data-act]').forEach(b => b.onclick = async () => {
+    const sid = b.dataset.s, row = p.month.rows.find(r => r.scheduleId === sid);
+    if (b.dataset.act === 'take') { close(); await run(() => api.take(sid, ds), () => markTaken(sid, ds)); return; }
+    editTime(sid, ds, row, `${ds === d.today ? '今日' : 'きのう ' + dlabel(ds)} の ${esc(row.time.replace(/^0/, ''))} ${esc(row.medName)}`);
+  });
+}
+const dueMs = (date, time) => new Date(`${date}T${time}:00${state.data.me.offset}`).getTime();
+const hmMs = (ms) => { const d = new Date(ms + state.data.me.offsetMin * 60000); return `${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
+function pastPerfect(r) {
+  const d = state.data;
+  return (nowMs() - dueMs(d.today, r.time)) / 60000 > d.rules.tiers[0].max;
+}
+function tierAt(late) {
+  const T = state.data.rules.tiers, a = Math.abs(late);
+  const i = T.findIndex(t => t.max == null || a <= t.max);
+  const t = T[i];
+  return { ...t, i, label: late < 0 && a > T[1].max ? state.data.rules.earlyLabel : t.label };
+}
+const tourOf = (t) => state.data.rules.tours[t.tour];
+const kmf = (n) => Number(n).toLocaleString('ja-JP');
+function legPct(pos, at, next) {
+  if (!next) return 100;
+  return Math.max(0, Math.min(100, Math.round((pos - at.km) / (next.km - at.km) * 100)));
+}
+function curXY(t, P) {
+  const k = legPct(t.pos, t.at, t.next) / 100, a = P[t.at.no], b = t.next ? P[t.next.no] : a;
+  return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+}
+const MAP_LAND = {"lon0":135.6,"lat1":37.3,"k":277.7887,"cos":0.81815,"w":1113.6,"h":819.5,"d":"M-2.0 821.5L-2.0 499.3L5.6 491.0L11.1 488.1L15.9 490.5L9.5 494.0L7.9 501.8L5.0 503.8L10.2 505.5L22.0 502.3L28.3 502.6L31.4 500.4L33.7 496.2L33.7 490.7L27.5 493.8L24.7 488.8L20.8 487.3L24.1 482.8L31.5 480.4L35.5 486.4L40.3 486.2L44.1 491.3L47.8 492.6L53.3 490.5L49.1 487.3L45.8 481.1L46.4 479.1L49.0 478.5L51.3 480.8L57.9 478.1L48.1 460.2L50.7 459.8L60.9 467.3L68.6 465.5L72.6 470.0L79.8 464.2L84.3 465.0L86.5 463.8L86.7 460.1L82.6 456.8L85.1 447.0L84.1 443.6L81.0 444.3L80.9 436.6L95.4 426.3L98.5 431.6L98.0 433.9L101.6 443.4L100.4 446.8L98.2 446.8L97.0 449.8L100.7 452.7L101.7 455.9L106.6 455.1L109.9 447.1L109.7 443.2L111.9 440.2L113.5 423.4L106.9 409.8L89.4 393.0L89.6 378.9L81.2 368.6L82.5 361.1L90.9 354.4L100.8 330.3L112.0 316.3L118.2 305.6L121.6 298.7L118.1 292.7L119.1 290.8L127.9 291.1L135.6 287.7L154.2 271.6L158.7 264.7L169.7 259.5L177.8 252.5L188.7 241.0L236.4 177.1L247.7 158.1L264.9 114.0L264.9 107.4L261.5 104.0L265.4 88.6L263.6 83.3L259.6 79.6L257.2 70.1L254.6 68.1L256.1 48.2L254.8 43.9L251.9 41.7L249.6 42.3L249.2 45.5L244.6 45.2L243.2 41.7L245.9 28.0L251.3 19.9L249.5 16.8L252.9 13.6L257.5 4.2L255.3 -2.0L373.9 -2.0L370.5 2.2L355.8 -0.2L342.9 4.6L334.4 17.2L334.2 22.6L325.7 26.5L324.3 30.2L321.4 32.0L313.7 28.8L305.9 23.0L309.1 18.1L307.1 18.2L302.4 21.8L293.8 35.2L291.0 43.3L294.5 44.8L293.9 50.7L292.7 52.7L288.3 52.5L288.2 58.6L286.6 62.0L289.7 64.0L298.7 60.4L303.1 61.2L309.8 69.0L313.7 70.3L319.1 67.9L323.7 56.8L327.0 54.8L328.9 55.9L330.4 61.2L329.3 77.0L330.6 92.6L324.4 100.3L323.9 107.2L315.4 119.2L319.4 128.9L336.5 141.6L347.3 145.3L353.9 149.8L363.0 150.5L373.1 148.6L386.1 150.8L393.9 149.2L397.8 143.8L405.4 138.9L413.5 117.4L412.2 112.0L415.3 105.0L419.9 101.8L431.7 95.6L473.5 86.7L522.0 67.4L545.3 52.5L557.6 47.2L567.6 35.8L582.8 38.4L592.5 36.3L601.1 32.3L619.3 19.2L640.7 -2.0L1115.6 -2.0L1115.6 476.3L1109.9 481.7L1096.2 502.6L1087.7 533.1L1093.9 555.2L1089.6 584.3L1085.8 589.9L1079.3 588.8L1075.1 595.1L1075.8 599.4L1073.0 602.7L1068.9 601.9L1066.9 598.2L1063.4 602.2L1057.6 601.5L1054.0 607.7L1030.6 604.8L1024.1 611.8L1022.9 617.9L1017.2 622.4L1012.6 622.6L997.9 633.2L991.8 645.6L991.4 655.3L987.1 661.5L983.3 664.6L964.3 666.7L959.5 663.3L959.8 657.0L949.7 651.7L944.8 651.1L943.7 648.7L943.8 645.6L956.5 645.5L960.7 641.6L967.9 642.6L970.4 639.1L969.9 635.2L962.7 631.3L962.4 628.5L965.0 625.9L965.8 622.8L962.7 611.3L962.8 601.4L958.9 595.1L960.1 583.6L969.4 576.7L969.6 570.5L965.5 563.4L965.8 557.4L950.2 550.6L955.0 550.8L960.0 547.7L960.2 542.5L963.4 539.1L964.7 534.4L975.6 537.7L979.1 533.7L977.3 521.4L980.2 518.2L986.5 516.0L990.6 512.2L996.0 511.5L1001.3 507.4L1016.3 488.1L1020.5 488.7L1023.2 481.4L1019.6 481.5L1018.1 471.2L1002.0 455.6L999.0 456.5L996.3 453.2L988.7 452.1L981.9 455.0L986.3 462.0L976.6 468.2L975.3 465.8L966.0 461.8L963.0 468.2L960.0 465.9L959.2 461.7L956.1 461.6L952.1 471.3L948.8 467.3L949.0 460.8L946.7 457.4L945.0 463.5L954.3 488.9L951.6 492.5L951.8 496.3L949.7 499.5L935.0 509.8L929.1 510.8L924.3 508.9L920.8 509.9L918.7 512.7L929.0 518.9L927.7 522.6L928.8 527.6L920.5 524.9L917.2 527.3L918.7 531.0L922.1 534.2L920.1 556.2L922.2 559.3L923.7 555.9L926.6 557.9L930.5 564.3L939.6 565.2L942.1 569.8L937.7 574.1L939.2 577.1L938.2 581.4L929.3 580.8L924.2 585.1L922.9 589.4L928.4 599.9L923.7 601.5L918.5 600.1L914.8 602.3L912.8 601.7L911.7 599.5L912.3 590.6L909.5 582.8L914.5 580.1L913.6 577.9L910.1 576.6L900.2 559.2L897.4 558.9L896.4 553.4L892.4 555.0L883.3 555.4L878.8 551.9L867.0 550.4L836.8 556.6L825.8 559.7L814.4 565.8L805.9 573.6L805.1 587.8L808.6 601.0L800.2 597.2L792.8 608.3L790.0 624.1L796.8 625.2L794.8 635.7L792.4 639.7L795.6 645.9L802.4 648.6L805.1 654.9L806.4 665.3L804.7 674.9L799.8 675.8L795.2 678.9L784.5 700.6L782.5 703.5L778.7 704.4L772.4 713.0L773.3 716.2L770.2 721.9L769.5 726.9L771.3 736.2L766.5 737.3L759.3 733.1L749.1 742.0L735.3 751.2L731.8 749.4L720.8 736.9L722.2 732.4L721.3 730.3L716.4 727.2L715.1 724.6L714.5 714.2L718.6 708.8L721.4 708.0L715.5 690.8L718.7 681.6L718.3 675.2L716.8 672.4L722.0 665.4L725.0 664.8L719.0 651.1L718.6 644.5L724.1 631.6L739.9 633.6L748.6 633.4L751.7 630.4L739.4 617.2L736.0 611.3L728.0 605.0L714.6 601.5L703.7 600.3L690.3 606.7L678.8 607.1L671.4 612.2L665.4 624.8L658.6 629.9L657.9 638.7L660.7 641.4L660.7 635.6L663.9 633.5L666.3 634.2L662.3 644.4L628.9 661.9L625.8 665.5L620.1 679.1L622.9 687.1L612.1 704.0L594.5 718.8L589.5 738.5L591.1 744.0L596.6 745.5L600.1 749.3L598.5 751.5L588.7 749.7L556.2 734.9L538.1 731.5L521.1 731.2L498.2 739.1L473.5 730.4L442.5 728.6L415.4 731.2L395.4 736.8L350.2 753.0L340.0 751.9L328.4 755.4L321.8 755.9L327.8 745.1L330.1 737.0L334.7 732.1L343.4 743.0L345.7 739.6L377.2 721.1L382.3 713.6L386.0 714.4L385.4 724.7L387.1 725.2L388.5 715.1L393.8 716.6L395.6 714.9L389.2 712.1L391.9 703.7L391.3 701.9L381.8 692.2L378.8 693.6L368.8 690.0L365.4 693.8L362.4 692.5L361.1 702.8L357.0 704.5L357.2 698.9L354.0 699.7L345.8 697.7L338.1 701.1L334.7 698.6L329.6 700.7L322.3 699.1L312.9 687.4L308.7 685.5L309.6 678.4L314.2 667.2L313.4 660.0L302.5 681.6L299.0 701.1L303.9 709.5L309.7 712.5L311.8 718.5L311.7 723.2L305.8 722.7L285.4 711.2L282.9 707.7L282.5 703.1L287.4 688.5L287.3 684.3L282.6 674.7L279.0 674.5L277.8 656.1L278.1 651.5L290.9 626.7L292.2 614.1L289.1 613.0L283.8 627.9L282.5 618.1L279.6 617.0L281.7 629.9L275.7 631.3L274.8 625.3L272.6 625.4L272.3 632.2L267.8 633.2L255.8 631.3L240.7 643.4L236.9 653.3L237.5 654.9L241.3 655.4L237.6 658.4L238.2 663.5L236.2 669.7L230.9 679.6L212.5 704.0L209.0 727.6L211.9 733.3L215.1 735.7L213.6 745.7L216.1 749.5L220.0 751.0L234.8 752.5L244.8 762.7L261.9 774.1L273.5 779.1L276.0 781.7L278.4 780.7L284.6 781.8L286.9 783.6L289.4 792.5L291.7 795.2L299.1 796.1L301.3 802.0L299.3 812.2L293.9 810.5L289.8 814.1L292.5 817.5L297.7 818.1L294.2 821.5ZM834.2 806.7L841.1 800.6L840.1 814.5L837.7 821.5L830.4 821.5ZM293.6 778.7L295.2 776.7L297.5 777.2L296.0 781.7L293.5 783.4L291.6 784.7L289.2 780.3ZM293.2 769.1L294.7 767.1L297.7 766.7L296.2 770.9L293.0 771.5L289.5 774.1L285.5 775.0L283.9 773.6ZM272.3 673.2L275.2 673.3L278.1 677.2L278.6 680.8L276.1 681.6L276.1 683.4L274.5 683.6ZM329.1 41.0L328.6 47.7L327.0 50.0L306.2 56.4L296.7 43.4L298.1 41.4L299.9 42.4L301.9 45.1L312.2 40.8L318.0 44.6L327.7 39.0ZM867.8 699.8L872.2 702.3L876.5 711.9L876.8 725.1L875.9 728.1L873.3 728.7L868.6 728.6L854.4 721.6L852.5 716.7L853.7 695.2ZM836.2 768.4L838.7 771.3L835.6 774.3L832.8 770.6ZM314.5 763.8L315.8 764.0L313.6 767.3L312.6 765.5ZM320.5 727.3L318.6 731.1L317.7 729.0Z"};
+const MAP_USA = [{"id":"AK","c":[170,483],"d":"M1280 4692l63-28 45-13 21 5-9 10-3 10 5 12 25 1 10 5 6-2 7 4 11-14 8 4 5-1-8-9-9-3-6 2 2-10-6-13-8-4-2-8 5-8-31-12-1-21-7-16-23-28-14-10-6-11-12-6 13-4 8-27 16 4 31 0 17-10 10-10 10-33 19-22 10-7 13 4 11-4 29-24 10-5 7 6 24-4 27-29 1 4 10 4 0 3 10 1 1 7-9 7 0 7 9 0 0-6 11-13 10 9 0 12 10 3 5-7 14-2 18 4 5 3-6 8 1 4 17 4-1 7 13 4 5-6 8-2 6 4 9-7 9-1 18 5 5 7 12-1 5 5 12 0 6 3 2-3 23-1 10 7 13 3 35-17 46 21 11 1 118 598 16 2 1-6 17 5 7-12 19-5 0 18 18 8 7 9 39 25 8 20 18-21 8-3 2-8-3-12 4 0 2-6-5-3 24-21 10 4 9 7 1 9 6 8 9 0 9 5 13 15 16 4 21 14-2 3 64 60-2 9 12-1 1 12 10 1 6 12 8-3 21 6 11-1 14 4 4 6 11-3 8 11 0 13 15 24-3 28-6 15-13 0-14-22-2 1 4 21-15 0-2-9-11-4-6-16-15-4-6-10 4-9-8-1 0 5-3 0-8-11-2 4-8-11-15-3 1-7 12-6 4-8-8-11-10-3-9-11-20-1-4-4-5-19-34-35-17 2-6-8-8-2-5 2 5 15-8 0-5-6-8 4-4-4-25 13 0 6-4 1-12-9-25-7-26-23-60-21 7-8-3-11-6 0-13 13-22 0-25-9-27-2-16 1-31 12-8-6-7 1-11-6-9 0-6-5-10-1-8 4-11-4-19 12-10-2-13 19 1 4-3 1 2 4-15 9-4-12-9 2-3-6-10 9-16-3-7 10-4-5-3 8 2 5-6 1-1 4-6-3-14 24-4-7-2 1-5 10-3-2-4 6-6 2-11-2 1 7-7 3-7-3-4-13 2-5 22-15-3-4-11 4-8-8 17-41-4-21 31-23 7 9 7 1 8-10-10-7-8 1 1-9-15 0-8 5-6 11-10 2-10 11 3 9-6 0-11 12-2 4 3 6-10 12 0 10-4 9-9 3-2 12-7 4-9 0-2 5-6 1 1 8-8 2-5 7-2 11 4 3 13 0 14 13-11 15-8 2-8 11 3 4-8 17-13 7-15 1-3 3 0 6-6 2-3 7-8-4-5 15-11 1 1 5-12 3 0 14-8 13-6 0-4 5-4-1-9 9-4-2-9 3 1 9-6 0-4-4-5 1 3 9-2 3-18-1-5 7 13 9-10 5-2 9-25 4 0 5-24 15-2-3 6-12-5-3-9 3-21 19-4-3-1 3-11-2-11 7-9-1 5-18-7 0-5 7 0 7-8 8 1 6 10 8-21-5-6 14-5 3-3-15-5 5-9 1-5-5-16 10 6 4 5 9-38-4-9 2-9 8-11 0-4-3-2-10 9-3 9-15 5-2 3 3 23-7 9 2 3 7 3-1 3-10 17-2-1-4 29-26 16-10 38-5-1 9 10 2 3-3-5-5 9-18 54-32 4 3 7-1 0-11 6-9 32-27 5-34 4-8-1-11 20-29-4-2-36 15-13-14 1-3-3-4-5 3-4 11 4 14-6 6-6-3-10-24-7-5 1-6-11 9-13-12 1-8-14 8-4 6-1-3-5 1-27 17-2-4-12-4 13-4 2-17-6-18 13-14-16-47-4 2-2 10-32 7-16-2-6-4-1-6 3-3-15-23-12-11 5-6-12 0 1-5 13-6-4-18 6-5-7-9-3 6-8-6 3-8-6-3-2-7 6-5-4-5-8 1-1-6 6-13 15 1-1-14 34-36 3-14 14-18 11-2 10 4 10 14 8-1 24-23-10-9 4-3 6 0 10 14 24 0 14-21-3-26-7-12-7-3 4-7 5 3 13-6 1-7-4-7-7-5-6 7-7-1-16 5-11 8-8 12-3-14-7 9-6-10-7-4-18-2-20 5-33-16-4-12 3-8-10-18 7 1 10-8-29-15-13-13zM1631 5276l9-14 12-6 7 1 2-10 14-7 1-4 4 2 3-3-5-5 19-22 8-5 2-10 7-1 1 3-5 14 4 1 2-5 17 11-1 6-21 3-10 7 1 13 11-10 3 4 0 5 5 3-8 5 4 5 6 1-6 10 3 6-3 3-8-7-5 11-8 2 1 8-15 10-2-7-7 3 2 10-11 4-6 9-5 1-6-16-7-5-3-17-6-2zM2381 5260l7-13-5-15 2-2 14-3 10 4 8 11 18 11 3 6 15 10-3 4 15 11 9 24-1 6-10 2-5-2-7 4 0 6-7 0-17-13-7-13-14-3 1 6-2-1-3-11-6-1-1-19-4-6-8 1zM2253 5153l5-8-3-7 20-8 32 8 3 7-2 3 13 23 3 15 20 37 7 30-27-27-16-7 4-13-9-3-1 7-7 3 0-12-5-2-4-12-31-27zM2347 5206l7-8 10 7 2-3-4-7-6-3 4-6 28-2 25 19-4 8-9 2-3 6-21 11 1 20-4 1 2 12-5 8-4-6 3-1 1-8-9-18-1-13-4 0zM1147 4800l6-13 4 1-1 8 16 11 19-4 5 7 1 9 13 11 22 10-7 8-11-4-7 2-8 10-4-12-10-8-3-9-5-6-11-6-12 5-8-8zM2299 5115l14 13 18-3 22 29 2 15 4 3-9 6-12 20-6-13 0-11zM1227 5046l19 3 5-6 8-3 3 3 8-4 3 8 5-1 6 5-4 14 4 9-6 3-9-1-8 7-5-7-28-21zM1123 5484l28-9-1-4 8-8-3-8 5-5 11-2 8 8 7-4 10 4-14 8 11-1-2 8-13 3-14 11-16-1-20 6-8-5zM813 5486l31 3 7-8 12-4 6 9-5 11 19 4 5 5 17 5-2 2-22-3-28-13-4-1-3 4-35-11zM1057 5506l24-12 2-9 9-5 5 3 7-13 13-3 8 5-3 8-20 6-9 10-13 7zM742 5487l4-7 6 0 3-8 8 0-3 10 16 3 2-11 4-3 7 11 17 5 1 3-15-2-11 5-20-2-11 3-10-1zM1424 5425l6-16 10-7 2 8 11-4 10 23-4 2-6-11-10-3-10 2-8 10zM389 5237l8 0 16 10 6 15-7-5-3 2-10-3-4-13-7-2zM1404 5397l7-5 6 2 10-5 4 2-8 12-5-3-2 2-1 8-5-2-6 2zM1199 5442l18-4 5 1 3 7-21 7-6-2zM699 5456l21 11-17 12-6-8 6-1 1-4-7-8zM1023 5498l6-8 8 3 7-11 2 10-5 10-9-3-11 3zM1628 5338l12-12 15-1 8 3-5 6-19-2-7 7zM573 5422l11 7 14 24-9-2zM716 5473l18 3 5-8 4 4-6 11-4 0-19-4zM1059 4970l4 14 15 17-1 2-11-5-10-15zM528 5383l12-1 8-6 2 2-7 11-7-4-6 5-4-5z"},{"id":"AL","c":[639,410],"d":"M6151 3713l-8-13 0-2 353-30 39-4 3 12 106 378 14 23 10 27 11 10 7 15 0 15-3 5 19 12-23 26 3 9-1 23-8 25 5 27 12 12 5 14-4 35 1 33 18 23 3 10-5 0-137 17-271 26 2 8-5 17 20 22 21 13 1 10-6 19 6 9 8 3-10 7-2 11-10 13-21 8-26 6-12-1 13-9 1-8-12-10-13-19 4-12-6-19-13-5-8 9-6 61-20 2-9-9-9-2-5 3-35-291 12-559z"},{"id":"AR","c":[550,376],"d":"M5167 3464l38-1 299-8 326-16 5 15 10 5 1 16-13 17-9 6-2 9-8 5-10 23 70-5 25-2 8 10 6 9-11 5 1 12-21 13-7-1-6 12 13 12-8 4-3 13-12-1-1 10 4 7-3 8-10 2 4 9-4 11-6 6 10 4 3 25-11-2-4 15-16 5-1 7 11 10-1 6-9 7-13 8-9 0-1 9-16 34 6 8-4 21 2 8-10 7-2 9-11-5-5 4 2 10-9 3-3 8-9 3 3 7-2 5-7 2 0 8 11 6-2 9-30 14 9 3 1 6-5 6 7 21-13-1-5 5 11 6-4 10-12 3 8 7-8 7-4 9 17 25-4 8 3 13 6 1 3 7-4 20-8-1-4 8 10 7-6 9 0 1-16 1-396 11-36 1 0-26-2-74-22-7-4 4-22 3-10-4-11-11 0-28 3-298-26-175z"},{"id":"AZ","c":[257,369],"d":"M2047 3901l10-11 3-4 21 3 19-15 3-10-3-24-24-7-3-14 6-9 4-18-6-7 6-16-2-6 15 0 8-12 13-9 4-20 6-10 1-21 4-13-3-6 15-12 11-18 30-8 16-11 1-9-3-8-21-24-6-1 2-13-7-34-18-39 3-13 2-11 3-12 3-9 8-2 2-52-4-8 7-30-4-8 4-31 7-8-6-17 5-29 26-4 17 8 5-3 7 2 5 16 6 7 8 5 9 0 21-28 23-121 6-29 12 3 391 69 260 40 66 9-3 23-144 1033-70-10-248-38-330-191-212-128 5-10-2-3 2-9z"},{"id":"CA","c":[154,291],"d":"M1129 1867l2-11 421 122 113 30 25 6-6 22-136 525 585 880 21 30-2 11-3 13 18 39 7 34-2 13 6 1 21 24 3 8-1 9-16 11-30 8-11 18-15 12 3 6-4 13-1 21-6 10-4 20-13 9-8 12-15 0 2 6-6 16 6 7-4 18-6 9 3 14 24 7 3 24-3 10-19 15-21-3-3 4-44-5-331-39 1-16-2-11-4-4-8 2 3-22-2-8 7-13 1-21-6-32-8-21-23-39-10-6-14-25-12-9-24-34-21 5-19-11-3-9 6-4 1-15-10-30-33-9-11 3-6-7-35-21-14-16-3-19-12-16-10-13-21-14-15 1-11-7-13-2-36-22-48-7-5-16-8-9-7-1-2-6 12-18-1-10 8-21-7-11 12-22 4-16-9-13-7 1-16-21 10-19 0-14-15-10-16-38-13-10-4-10 1-14-14-23 1-17-5-10-5-3-8-30-18-20-5-13 2-54 9-8 8 7 10-11 10-23-4-24-4-9-29-5-11-15-19-39 1-12 7-23 0-17-7-13 7-16 6-30 8-3 10 2 2 15-6 3-1 22 14 11 8 13 9-3 0-27-17-32 6-3-1-15-6-2-4-11 9-1 2-6 6 2 11-5-3-12-11-10-15 2-5 14 4 8-6 4-2 8 6 15-11 2-7-2-16-20-4 1-15-28-11-6-7 6-4-4 17-29-1-24-7-2 1-18-7-19-18-23-8-28-20-35-7-24 10-10 0-67 18-32 4-54-6-8-9-32-4-3 0-11-27-44 5-13-1-21 26-35 27-28 16-24 2-29 9-8 21-42 4-52-9-19zM1262 3445l32 18 13 1 8 12-1 8-24 3-9-14-34-23zM1328 3465l10 0 16 9 56 14-2 9-29-7-16-2-10 3-11-4-11-6 2-8zM1499 3623l17 0 24 32-8 8-20-10 0-8zM1480 3701l27 48-12 2-7-11-16-37zM1343 3620l11-2 11 10-2 7-6 1-12-6z"},{"id":"CO","c":[359,293],"d":"M3139 2524l4-32 111 15 282 34 240 22 61 6 67 5 212 15-8 125-4 63-2 35-32 524 0 8-46-4-72-5-24-2-12-1-185-14-294-29-334-42-62-8 13-91 17-127 1-21z"},{"id":"CT","c":[815,211],"d":"M8040 2096l-8-42 35-8 52-11 6 6 6-2 3-7 125-30 1 3 10 36 18 72-5 2 3 10-2 7-4-2-32 16-10-1-22 16-3-2-18 10-15 1-14 8-4-4-12 7-8-1-9 13-8 4-2 8-13 3-6 9-14 6 3 3-3 6-27 15-7 7-1-6-13-13 28-28-13-13z"},{"id":"DC","c":[768,274],"d":"M7660 2737l9-13 22 15-8 12-6 10-2-9-1-5-9-5z"},{"id":"DE","c":[789,268],"d":"M7818 2552l5-14 7-7 12-6 12-1 11 3-5 8 0 10-8 18 8 8 1 15-8 6 34 34 11 37 9 6 9 18 26 18 6 0 3-3 16 47 4 15-91 19-47-167-17-63z"},{"id":"FL","c":[718,479],"d":"M6708 4398l5 0 0 4 13 17 5 20 10 10 424-28 5 25 6 10 6 0 16-3-2-44-7-9 0-18 12-16 36 9 47 0 3 2 3 33 50 132 65 110 78 91 14 24-9 11-1 14 8 28 11 23 36 52 32 63 23 36 32 69 6 37 3 90 8 49-3 29-14-10-9 24-1 28 6 13 12-8 7-20 4 12-23 60-19 32-22 29-49 37-22 11-9-6 47-34 35-35 14-19 0-19-26 6-15 10-12-5-10 4-6 7-27 8-13-10-6-10-1-30-32-45-12-4-6-13-42-15-9 8-10-8-21-42-11-32-16-18-15 0-10 7-19-8-14-21-7-28-11-17-48-68-30-30-11-16 16-1 17-36 12-14-4-7-18-5-9 14 0 9-10 22-4 3-6-22-19-20-1-31-10-28 14-15 10-46-6-39-8-4-6-23 5-12-14-17-1-8-11-7 3-4-6-7-27 0-2 10-6 0-7-21-16-6-3-10-12-15-9 0-3-5-16-8-6-27-21-7-28-33-43-17-12-10-11 1-17 7-5-1-24 17 7 15-2 5-20-2-10 4-6 4 4 15-20 11-12 15-41 24-36-13-15 5-10-17-4-15 3-16-17-5-20-16-16-6-20-13-32-14-37-10-31-3-36 0-124 31-16 4 10-13 2-11 10-7-8-3-6-9 6-19-1-10-21-13-20-22 5-17-2-8 271-26zM7395 5513l8-17 48-37 25 7 13 13-26 13-7-2-39 21-21 6zM7361 5523l4-8 20-4-6 17-19 3zM7331 5521l6-10 11 5-1 11-14 2z"},{"id":"GA","c":[692,406],"d":"M6535 3664l20-2 145-17 29-4 29-3 121-18 32-5-1 9-2 6-24 29 1 6-4 6 3 8 30 14 19 16 8 2 19-2 25 40 7 17 13 11 17 23 7 1 14 11 17 7 31 35 9 1 13 8 7 9 11 4 2 22 15 6 1 11 14 6 3 9 25 9 18 10 2 14 15 19 11 41 20 8 15 13 1 10 12 13 3 11-3 7 7 11 3 11 12 4 5-4 21 9 6 1 1 7-36 56 2 19-15 54 4 8-1 12-11 22-5 3 0 20 6 20-5 27 5 10-47 0-36-9-12 16 0 18 7 9 2 44-16 3-6 0-6-10-5-25-424 28-10-10-5-20-13-17 0-4-3-10-18-23-1-33 4-35-5-14-12-12-5-27 8-25 1-23-3-9 23-26-19-12 3-5 0-15-7-15-11-10-10-27-14-23-106-378z"},{"id":"HI","c":[347,538],"d":"M3378 5343l23-20 4-8 11-10 1-8-11-18-3-10 3-14 6-3 21 9 24 18 17 2 41 18 18 14 15 15 0 24 14-2 6 20 28 18 0 6-11 13-25 19-25 12-18-1-33 23-9 2-20 32-10 10-9-10-28-12-6-12 5-46-12-26-4-23-4-6-5-2-7-15zM3263 5132l3-11 11-9 10 2 14 22 26-9 16 1 32 24 10 2 3 10-2 9-23 13-14 0-29 9-10-4-7-35-6-2-6 4-16-8zM2995 5008l18 0 14-16 14-8 23 34-2 12 6 5 16-3 2 18 10 8-8 10-10-3-10 4-14-9-16-2-21 3-30-52zM2724 4917l7-6 3-8 26-15 12 4 4-5 15 0 16 9 3 11-7 15-1 17-19 15-28-5-8-8-18-8-5-8zM3162 5087l5-4-2-8 38 6 14-3 7 8 31-2 6 3-5 9-11 8-13 4-36-10-30 3-10-3zM3200 5133l21-2 12 5 11 14-5 11-23 5-4-17-12-11zM2642 4962l4-14 6-6 10-4 5-9 9 0 1 3-6 10 1 6-13 5-9 16zM3268 5199l18-9 5 5 0 10-22 4-6-5z"},{"id":"IA","c":[531,241],"d":"M4881 2147l19 0 35 0 344-4 290-11 37-1-1 9 4 9 0 5 14 11 7 11-15 23 8 43 5 7 5 16 8 11 10 6 34 9 4 9 5 12 0 7 28 20 8 22 28 15 6 8 4 21-3 34-17 15-2 27-16 15-16 2-17 13-45 8-10 33 11 16 6 0 6 9 2 30-18 26-3 28-9 7-21 6-4 6-3 9 4 4 1 21-7 4-11-4-16-17-2-8-8-1-8-12-135 10-197 9-203 0-32 0 2-4-20-25 8-8-1-12 4-8-4-7 2-9-6-8 2-32-8 0 3-18-5-8 0-25-8-3-3-14-11 3-5-16 8-33-13-22 3-13-19-13 1-13-11-10 1-18-9-14-1-14 4-9-8-6-5-3 0-9-6-16-14-16 1-10 17-34-3-3 4-5-3-7 7-5 3-9-5-20-6 0-8-13 7-2 1-16-10-9z"},{"id":"ID","c":[250,175],"d":"M2268 1390l-2-8 0-12-4-6 10-14-3-6 0-20-7-11 6-9 106-469 33 8 41 9 45 9-39 181 13 32 5 7-1 10 12 15-3 7 4 7-7 16 9 11-9 3-3 7 14 12 11 18 16 9 27 59 11 13-4 8 6 12 10 9 2 7 8 2 8 7-1 10 9 4 24 0 5 5-9 25-7 0-1 17-6 3-10 39-9-1-3 8 7 6-5 12 8 15-4 8 3 6-6 4-13 2-7 9 5 12-1 10-6 2-2 8 3 10 15 15 11 5 6-10 8 0 16-8 10-8 2-7 5 0 18 22-2 15 4 8-2 10 2 9-2 11 14 40 13 15 0 10-8 17 5 14 14 11 8-3 13 13 6 27-3 9 5 12-2 9 14 20 8-4 1-6 17-9 30 10 11 8 6-14 11-6 20 11 34-1 7 11 15-7 18 4 7-4 14-23 8-6 7 7 20 47 9 5-3 19-60 375-10 65-44-7-333-57-30-6-32-7-369-78-1 0 16-70 60-265 9-11 10-24-3-11 14-10 0-5-8-5 1-7-11-3-6-9-8 2-5-7 5-7-4-13 6-5 0-10 14-12 18-29 19-7 12-13 6-10-1-10 5-9 14-13 18-34 40-49-6-14 1-9-5-10-10-3-13-14z"},{"id":"IL","c":[592,276],"d":"M5601 2729l6-11 7-4-1-21-4-4 3-9 4-6 21-6 9-7 3-28 18-26-2-30-6-9-6 0-11-16 10-33 45-8 17-13 16-2 16-15 2-27 17-15 3-34-4-21-6-8-28-15-8-22-28-20 0-7 28-1 360-23 1 13-3 23 7 17 18 23 14 43 14 21 0 3 38 443-6 2-3 6 5 18-8 10 3 12 8 7 0 11 8 5-1 18 9 22-5 15-11 8-2 25-8 7-15 33-18 15-1 8 8 8-7 19-6 5 3 13-6 20 7 10-4 11-10 10-3 8 5 15 10 8 2 7-32 10-10 9-9-2-7 4-5 22 15 25-6 16-8 1-13-8-49-18-10 2-22 30 6 10 0 7-9-1-25-8-16-27-3-12-7-5 2-8 10-7-1-9-14-23 2-9-5-22-22-10-5-10-24-16-10 7-8-8 2-9-8-1-32-21-22-26-2-16 2-10 8-12 5-21 8-13-5-21 13-16 0-8-18-11-24-8-10 1-12 18-6-1-9-8-10-25 5-9-9-28-17-16-29-18-10-17-7-1-4-8-29-25 1-11-11-10-1-19-8-14-5-28z"},{"id":"IN","c":[634,275],"d":"M6133 2431l8 6 7-3 8 10 14 0 32-13 15-11 11-7 278-30 1 12 4 31 49 431 2 23-5 5-4 6 11 16-6 8 14 6-1 18-22 4-30 21-14-9-18 3-6 5 8 31-2 5-8 11-13 5-10 30-9 7-10-2-9 19-1 30-15 13-10-7-16 0-19-22-9 5-11 16-7 2 4 25-13 1-1 10-17-6-14-18-16 13-12 4-11 30-12-13-37-16-9 6-10 0-8 5-1 9-8 0-7-6-12 4-10-7-7 3-2 7 6 9-9 8-9-3-7-10 6-20-3-13 6-5 7-19-8-8 1-8 18-15 15-33 8-7 2-25 11-8 5-15-9-22 1-18-8-5 0-11-8-7-3-12 8-10-5-18 3-6 6-2z"},{"id":"KS","c":[462,308],"d":"M4104 2777l31 2 440 20 480 6 5 0 11 10 21 16 9-7 9-1 11 14 3 14-6 5-10 1 0 7-9 6-2 11-9 8 24 29 8 1-2 13 16 22 8 6 9-2 13 5 2 396 0 11-14 0-264 1-274-4-542-23-2 0 0-8 32-524z"},{"id":"KY","c":[653,318],"d":"M5981 3342l-6-4 0-7-6-10 22-30 10-2 49 18 13 8 8-1 6-16-15-25 5-22 7-4 9 2 10-9 32-10-2-7-10-8-5-15 3-8 10-10 4-11 9 3 9-8-6-9 2-7 7-3 10 7 12-4 7 6 8 0 1-9 8-5 10 0 9-6 37 16 12 13 11-30 12-4 16-13 14 18 17 6 1-10 13-1-4-25 7-2 11-16 9-5 19 22 16 0 10 7 15-13 1-30 9-19 10 2 9-7 10-30 13-5 8-11 2-5-8-31 6-5 18-3 14 9 30-21 22-4 1-18-14-6 6-8-11-16 4-6 5-5 9-9 22 11 23-11 8 12 11 3 5 6 16 33 24 4 10-5 19 5 3 6 8 3 3 7 14 3 4-3 2-7 13-6 23 5 15 10 6-7 9 0 21-23 16-8 10 28 8 7 11-1 17 13 5 10 2 14 4 5-3 35 28 26-2 12 11 7 16 19 7 13 38 22 14-1-30 35-19 24-28 16-22 20 2 10-3 7-16 12 1 10-3 8-16 8-10 1-6 21-67 30-8 8-2 3-237 21-29 5-151 9-6 3-9-1-184 20 0-6-33 0 8 24-2 10-202 15-18 2-6-7 4-8 20 1 4-11 8-1 7 8 8 1 8-18-6-10 6-8 0-17z"},{"id":"LA","c":[561,448],"d":"M5267 4143l-1-26 36-1 396-11 16-1 5 4 10 8 0 9-13 15 1 7 7 6 9 2-6 8 4 16 11 15-7 2 2 13 13 2-2 14 10 1-10 25-18 2 13 19-7 15-5 7-9 4-1 10-16 17-9-2-2 9 7 9-9 3-2 17-10 5 4 14-8 2-4 7-1 30 4 9-8 6-9-1-4 6 9 8-4 11 10 15-11 10 304-17-14 52 3 16 6 17 14 13 6 11 14 36 14 6-13 8-8 5-4 8-25 13 0 12 17 5 8 8 9 2 7-4 3-20 12-11 8-4 16-1 25-19 1 16-6 35-8 15 4 8-21-1 0 17-15 10-5-3-11 8 14 32 8 5 28 1 10 9 9-2 11 12 4 11 15-1 2 9-7 15-8 4-5 8 2 7-20-11-21 25-2-15 6-11-21-25-21-6-6-7-33-3-59 48-18 5-52 4-16 4-19-2-2-9-11-10-25-4-31-9-10-9 10-7 1-5-17-11 3-4-8-10-11 6-12-11-2-12-10-6-7 0 3-13-8-8-11 0-18 9-3 14 27 10-9 15-8 4-41-19-15 1-15 8-11 2-40-7-100-33-59 3-42 10-6 5-15-20 35-48-1-42-9-10 2-12 7-6-5-22 15-26 15-46-3-8 1-41-11 1-2-14-10-8 1-14-13-17 3-7-10-4-7-11 4-21-8-20-10-16-10-6-11-12z"},{"id":"MA","c":[825,196],"d":"M8030 1965l1-45 32-7 29-7 47-9 23-5 132-30 3-8 10-3-3-10 3-5 12-2 2-11 12-8 15-2 6 16 16 18 6 0 4-7 6 1 3 7-5 12-24 13 4 10-5 6-2 8-9 4 5 12-2 7 7 8 5-8 5-1 24 11 19 20-2 16 5 7 8 2 3-3 6 5 6 10 0 8 16 8 24-1 30-21-1-12-10-4-8-22-15 2-9-6 12-9 14 2 10 10 18 32 10 33-1 15-6 3-6-24-32 20-8 0-14 11-3 7-21 14-15 18-20 13 0-9 15-12 12-16-2-8-11-4-5 13-12 4-6 15-14 3-4 4-9-29-10-1-12-11-11-4-6-19-6 1-6-23-30 9-25 8-1-3-125 30-3 7-6 2-6-6-52 11-35 8 0-1-4-5zM8421 2090l9-5 6-17 9-10 22 6 5 11-32 11-13 22zM8498 2077l26-9 0-14 10 3 8 16-6 7-27 6z"},{"id":"MD","c":[771,271],"d":"M7306 2689l-5-35 12-2 455-89 48-10 17 63 47 167 91-19 0 25-6 45-4 14-53 18-5 10-8-2-9 1-8 13-5 1-3-11 3-13-3-11-11-2-4-11 11-5-5-7-22 2 12 32-15-6-2-13-29-19 0-8-18-21 7-11-3-12 16-4-4-11-3 1-7-7-5 2-6 7-4 0 0-9-8-3 0-6 9-4 4-11 9 6 3-4-6-18-15 6 0 10-6 3-1-17 4-20 11 2-3-14-9-8 9-39 19-19-3-7-6 2-10 11-32 45-10 2-3 6 16 6 4 16 5 5-9 12 4 3-6 18 4 2-6 17 6 5 8 34 6 9 17 15 2 14 5 2-1 11 14 17 4 19-19-12-7 2-9-5-10-10-41-2-19-11-9-17-25 17-9-9-2-19 6-13 7-4 0-4-2-7 10-9-1-15 0-1 6-10 8-12-22-15-9 13-5-5-15-1-2-7-32-3-9-7-2-7 7-13-22-12-13 0-6 0-5-5 0-9-17-21-3-11-14-1-11 3-13-11-40 17-8 20-36 1-11-13-19 33-1 8-12-4-8 1-21 35-26 25zM7847 2873l5-3 5 5 2 13-9-1z"},{"id":"ME","c":[843,131],"d":"M8195 1383l5-3 2-7 9 0 11 15 7-1 0-15-6-15 4-7 8 4 13-1-2-8-16-12 2-11 12-23 18-18-6-8 14-24-4-13-6 2-4-10 4-25-9-6 5-24-1-5 14-23-7-50 57-163 24 0 9 31 21 7 10-10 22-13 0-6 26-10-2-12 11-3 9 0 39 17 12 11 15 6 62 200 5 2-4 11 7 6-2 10 5 8 0 10 12-3 7 7 19 1 10-5 6 5 4 12-7 3 2 8 11 12-1 21 18 17 8 3 5-14 15 0 9 7 20 28 8 5 2 10 7 4-19 36-12 16-11-1-9 7-4 19 4 5-7 12-15-15-16 11-8 23-5-2-4 6-5 1-1 12-13-7-7 4 4 8-4 13 9 5-17 4 4 24-14 2-8 6-9 8-1 12-4 3-6-13-23 17-14-17 5-7-12-8-12 1 1 20 9 7-3 9 5 5-3 7-13 3-2 11-10 16-15-15-8 25-6 1-19 15-2 10-8 11-3 0-4-9-8-1-7 8 0 6-10 2-1 9-9 2-3 16 4 6-19 11-1 9 9 3-7 21-16 12-1 10 4 20-5 18-4 4-20-8-2-16-31-23-2-25zM8543 1561l5-5 6 9-3 9-8-3z"},{"id":"MI","c":[649,206],"d":"M6228 2413l17-16 11-17 14-42 13-24 11-55 0-42-7-42-55-119 11-24 0-14-7-23-8-16 10-13 17-44 2-42-6-24 20-10 1-32 10 0 5-13 11 5 9-8 3-14 8-9 4-15 10-9 4 6-2 25 7 13 17-16-3-42 20-19 31-6 5-7-17-3-11-15-2-9 6-14 11-10-7-13 19 0 11-9 44 21 5-4 11-1 19 6 16 22 24-1 10 8 34 11 14-2 15 13-1 9 14 15 9 20-18-6-6 4 4 21 17 9 10 34-3 16 4 52-12 14-11 2-3 39-12 6-1 9-22 8-4 13-1 30 6 11 12-2 20 14 20-30 9-36 16-6 2-7 27-12 3-6 12-6 19 6 13 13 13 20 12 46 11 28 8 36 8 22 12 17-4 23 4 23-3 24-8 17-12 8-6-18 8-9-10-1-11 10 8 12-14 6 1 17-4 19-22 15-2 22 2 16-15 31-7 3-1 9-12 15 4 13-4 2-135 22-50 8-1-12zM5680 1553l11-9 36-13 26-27 14-6 38-5 23-15 10-14 23-6 8-18 23-21 14-8 19-25 24-17 36-8 32 1 12 5-1 7-43 3 1 10-30 26-5 14-12 12-12 30-2 14 13-5 28-20 11 8 21 0 16 4 25 16 4 11 10 13 17 11 3 13 25 0 25-8 10 10 12 2 8-6 5-15 19 11 11-13 39-27 38-7 46-3 27-17 37-8-6 19 3 23 9 13 16 1 21-8 10 5 15 1 8-12 16 0 12-11 10 3 1 27 8 21-1 16 33 20 7-13 29 0 17 15-4 15-7 2-10-5-19 4-14-3-22 2-38 12-14-7-11 7-8 0-12 10 5 10-12 0-30-24-20-7-31-2-20 3-18 24-15-2-12 13-21-7-27 7-7 21-22 26-9 18-1 14-11-11 0-15 6-9-17-13-7 17-16 11-14-7-12 12-19 49-23 43-3 18-8-1-14-16 8-33-6-2-6 6-14 1 0-17 5-6 2-25-7-8 5-4-14-14-11-1-5-6-6 3-8-2-4-4 7-11-6-8-18-6-8 1-10-5-3 3-16-7-16 7-4-4-8-2-9 2-38-19-135-28-14-30-16-9-7 4zM5816 1294l49-31 22-19 25-13 0 8-14 13-3 11-33 17-5 12-32 17-13-9zM6302 1656l6-2 15-18 22 0-15 43-6 5-9-2zM6259 1791l10-23 7 0 5 6-1 11-13 15-10-2zM6439 1610l14 11 23 8-4 9-12 1-15-13-10-9z"},{"id":"MN","c":[518,163],"d":"M4809 1122l37 0 221 0-1-71 12 6 13-3 17 9 17 80-1 17 10 10 13 7 29-2 4 9 51 4 5 11-1 8 17 1 26-6 0-8 12-3 3-4 17-3 8 3 23-2 29 16 12-1-2 14 10 4 8-1 7 6-1 11 13 24 7-4 2-16 4-5 26-2 7 6 3 14 34 8 3 14 17 1 3 10 36-7 26-21 23-11 10 22 10 4 17-6 12 3 42-4 13 4 8 12 14 4 14-7 33 0-8 8-45 24-6 6-55 21-39 23-34 31-53 63-74 66 7 18-17-4-8 13-11 0 4 110-5 4-2 7-12 3-3 6-10 1-22 17-6 17-12 15-1 26 17 3 15 21-6 20-8 9 4 32-8 10 5 7 2 16-6 32 35 35 25 2 7 4 3 10 8 7 37 14 6 8 4 16 11 12 13 6 21 18 18 4 21 27 7 15-3 20 6 19 3 12-37 1-290 11-344 4-35 0 1-10 1-329-9-12-20-7-5-5-18-34 4-7 20-14 11-16 2-10 1-12-1-15 3-13-6-44-14-21-10-38 4-51-9-18-2-105-36-111 3-16-2-51 6-25-15-51z"},{"id":"MO","c":[548,310],"d":"M4995 2695l32 0 203 0 197-9 135-10 8 12 8 1 2 8 16 17 11 4-6 11-5 29 5 28 8 14 1 19 11 10-1 11 29 25 4 8 7 1 10 17 29 18 17 16 9 28-5 9 10 25 9 8 6 1 12-18 10-1 24 8 18 11 0 8-13 16 5 21-8 13-5 21-8 12-2 10 2 16 22 26 32 21 8 1-2 9 8 8 10-7 24 16 5 10 22 10 5 22-2 9 14 23 1 9-10 7-2 8 7 5 3 12 16 27 25 8 9 1 6 4-6 21 0 17-6 8 6 10-8 18-8-1-7-8-8 1-4 11-20-1-4 8 6 7 3 6-3 9 5 7-1 6-12 2-1 6 9 5-7 8-11-1-2 5 11 7 5 9-12 10-1 12-6 4-25 2-70 5 10-23 8-5 2-9 9-6 13-17-1-16-10-5-5-15-326 16-299 8-38 1 0-22-1-29 0-43 0-11-2-396-13-5-9 2-8-6-16-22 2-13-8-1-24-29 9-8 2-11 9-6 0-7 10-1 6-5-3-14-11-14-9 1-9 7-21-16-11-10-6-6-5 1-5-8 3-7-12-16 1-8-10-5-1-6-15-6 2-8-7-24-3-6-6 0z"},{"id":"MS","c":[595,414],"d":"M5719 4108l-5-4 0-1 6-9-10-7 4-8 8 1 4-20-3-7-6-1-3-13 4-8-17-25 4-9 8-7-8-7 12-3 4-10-11-6 5-5 13 1-7-21 5-6-1-6-9-3 30-14 2-9-11-6 0-8 7-2 2-5-3-7 9-3 3-8 9-3-2-10 5-4 11 5 2-9 10-7-2-8 4-21-6-8 16-34 1-9 9 0 13-8 9-7 1-6-11-10 78-5 233-17 8-1 8 13 9 5-12 559 35 291-2 6-6-1-3 6-9-4-9 3-14-5-5 4-8 0-24-7-12 2-59 22-20 20-7 3-14-6-14-36-6-11-14-13-6-17-3-16 14-52-304 17 11-10-10-15 4-11-9-8 4-6 9 1 8-6-4-9 1-30 4-7 8-2-4-14 10-5 2-17 9-3-7-9 2-9 9 2 16-17 1-10 9-4 5-7 7-15-13-19 18-2 10-25-10-1 2-14-13-2-2-13 7-2-11-15-4-16 6-8-9-2-7-6-1-7 13-15 0-9z"},{"id":"MT","c":[322,136],"d":"M2493 861l67 14 290 57 316 53 380 52 357 38 61 5-42 503-5 62-1 12-13 164-3 0-127-12-162-15-293-36-332-49-12 69-4 28-9-5-20-47-7-7-8 6-14 23-7 4-18-4-15 7-7-11-34 1-20-11-11 6-6 14-11-8-30-10-17 9-1 6-8 4-14-20 2-9-5-12 3-9-6-27-13-13-8 3-14-11-5-14 8-17 0-10-13-15-14-40 2-11-2-9 2-10-4-8 2-15-18-22-5 0-2 7-10 8-16 8-8 0-6 10-11-5-15-15-3-10 2-8 6-2 1-10-5-12 7-9 13-2 6-4-3-6 4-8-8-15 5-12-7-6 3-8 9 1 10-39 6-3 1-17 7 0 9-25-5-5-24 0-9-4 1-10-8-7-8-2-2-7-10-9-6-12 4-8-11-13-27-59-16-9-11-18-14-12 3-7 9-3-9-11 7-16-4-7 3-7-12-15 1-10-5-7-13-32z"},{"id":"NC","c":[748,342],"d":"M6729 3600l8-13 7 4 12-2 10-11-3-9 4-5-3-7 6-9 27-24 41-6 20-21 8-1 5-11 8-3 4-8 17-7 10 0 10-19-3-10 6-5 8 4 3-14 21-16 6 6-1 10 8 3 13-12 6-15 15-12 5 0 7-7 11 3 3 6 14-6 13-36 10-10 19-1-7-14 4-11-2-12 2-10 26-3 178-22 115-19 323-61 208-44 9 20 30 56 48 64 11 23 4 70-15 5-17 10-20 17-28 31-30 46-14 40-4-6-12-7-17-1-26 8-33 17-42 39-22 26-15 25-7 17-9 61-7 0-3-5-19-1-37 9-22 14-202-146-169 24-1-21-28-28-14 14-4-5 0-14-206 21-17 11-22 9-8 10-6 0-46 22-32 5-121 18-29 3z"},{"id":"ND","c":[439,140],"d":"M3964 1080l84 7 364 23 329 11 68 1 0 10 15 51-6 25 2 51-3 16 36 111 2 105 9 18-4 51 10 38 14 21 6 44-3 13 1 15-67-1-399-12-455-29-50-4 5-62z"},{"id":"NE","c":[443,250],"d":"M3839 2548l24-284 6-70 74 6 340 23 339 14 9 13 38 17 15 15 12-1 13-17 21 4 34 0 5-4 24 3 14 16 15 2 8 7 8-2 14 7 3 7 11 0-1 11 13 18 12 0 3 5 8-2 8 6-4 9 1 14 9 14-1 18 11 10-1 13 19 13-3 13 13 22-8 33 5 16 11-3 3 14 8 3 0 25 5 8-3 18 8 0-2 32 6 8-2 9 4 7-4 8 1 12-8 8 20 25-2 4 1 11 6 0 3 6 7 24-2 8 15 6 1 6 10 5-1 8 12 16-3 7 5 8 5-1 6 6-5 0-480-6-440-20-31-2 4-63 8-125-212-15-67-5z"},{"id":"NH","c":[821,169],"d":"M8156 1449l-2-10 4-9 1-17-6-6 17-17 15 8 6-2 2-8 2-5 104 320 2 25 31 23 2 16 20 8-2 10-4 24 0 4-15 2-12 8-2 11-12 2-3 5 3 10-10 3-3 8-132 30-23 5-4-6-11-6-5-11 0-17 9-11-8-27-1-32-9-47 5-8 1-22 9-19-2-13 5-16-3-7 5-23-7-14-3-20 4-7 22-11 3-10 11-7 10-18-3-8 4-8-3-8-16-19 10-34-8-11z"},{"id":"NJ","c":[795,243],"d":"M7860 2535l5-8 0-1 8-9 16-7 11-9-1-13 22-25 9-5 3-9 13-8-44-38-13 0-8-24-9-3-7 3-3-13-4-23 9-7 2-19-13-15 23-40 7-28 5-10 9-5 36 13 88 28-1 24-7 37-4 8-15 8 1 13-3 4 0 8 1 7 32 2 4-13 6 12 5 24 6 100-22 74-5 9-13 12-13 22-6 20 2 2-15 35-14 5 2-41-4-6-21-2-11 8-19-15-6 0-27-16-5-6-10-2-1-7-1-15-8-8 8-18z"},{"id":"NM","c":[342,378],"d":"M3038 3262l3-23 62 8 334 42 294 29 185 14 12 1-1 17-4 57-2 20-6-1-66 844-280-23-277-29-6 24 15 18-263-31-11 83-103-13-30-4z"},{"id":"NV","c":[203,261],"d":"M1684 2036l6-22 36 9 339 81 23 6 1 0 369 78 32 7-8 44-167 863-3 16-6 29-23 121-21 28-9 0-8-5-6-7-5-16-7-2-5 3-17-8-26 4-5 29 6 17-7 8-4 31 4 8-7 30 4 8-2 52-8 2-3 9-3 12-21-30-585-880z"},{"id":"NY","c":[773,195],"d":"M7179 2188l17-13 28-32 30-24 8-26 17-14 6-9-11-16-2-9-16-9-1-12-9-2 1-14-7-20 66-32 53-12 52-3 32 14 26-14 52-8 23-14 38-47 14-1 10-6 2-9-12-41-11-8-20-1 2-8 16-13-6-9-9 1 0-25 5-9 15-10-1-7 18-17 7-2 12-16 5-19 52-77 29-30 11-3 8-8 13 2 141-36 38-10 4 16-2 13 8 8 1 35 20 30-1 16 6 18-6 19 0 24 6 4 3 15 7 9 0 11 7 7-2 34 5 5 7-13 15 14 26 135 6 10-1 45-2 83 4 5 0 1 8 42 17 98 13 13-28 28 13 13 1 6-3 10-7 7 0 6 8 0 27-16 0-5 8 0 5-5 24 4 10-7-1-5 4-4 34-8 36-15 25-34 20-15 1 2-8 24 10 3 7-4 2-13 6 1 1 9 7 5 11-13 14-3-8 14-156 112-19 5-38 18-18 3-21 14-18-6-6 11-10 9-8 4 0-8 3-4-1-13 15-8 4-8 7-37 1-24-88-28-36-13-9-11-22-1-14-5-12-12-13-41-7-6-22-4-15-17-336 68-262 48zM8265 2146l12-6 3 7-15 7z"},{"id":"OH","c":[682,262],"d":"M6560 2857l-49-431-4-31 50-8 135-22 7 6 11-3 15 9 23 6 7 7 14 6 12-16 17 6 17 20 12 5 10-1 13-9 12-3 11-9 25-12 8 3 28-3 54-60 29-20 61-32 8-5 34 209 7 39-8 6-7 0-4 8 8 10 5 14-2 12 6 14-12 45 3 20-7 11 0 23-5 8 7 9-3 10-25 33-6 12-15 14-13 10-6 0-4-7-7-2-12 17 0 10-15 3-8 18 3 14-8 6 7 19-6 7-10 5-8-11-10-6-5 3-10 23-2 16-6 5 10 35-13 5-4 28-32 14-6-3-5-10-17-13-11 1-8-7-10-28-16 8-21 23-9 0-6 7-15-10-23-5-13 6-2 7-4 3-14-3-3-7-8-3-3-6-19-5-10 5-24-4-16-33-5-6-11-3-8-12-23 11-22-11-9 9zM6774 2361l4-6 7 4 0 10-7 4z"},{"id":"OK","c":[474,363],"d":"M3927 3350l1-17 24 2 72 5 46 4 2 0 542 23 274 4 264-1 14 0 0 43 1 29 0 22 5 37 26 175-3 298 0 28-6 3-7-9-22-6-8-8-12 2-22-21-10-2-16-14-11-4-9 16-11 2-26-4-5-7-7 0-34 13-17-4-34 9-12 15-7-4-13 14-12-16-10 1-3-8-11-2 1-10-11-7-8 16-10-2-3-5-8 4-7-10-2-9-7 1-5 5 0 6-11 5-6 23-9 2-8-16 6-7-6-13-17 9-9 8-11-1-6-17-11 3-6-4-2-9-9-5-31 26-13-5 1-21-20-3-6-29-7 8-30-9-8 13-9 4-16-16-10-4-7 6-7 0-21-6-10-8-38-4-3-18-20-24-7-1-4 11-25-6-3 6-14-2-34-38-11 3 15-365-321-18-125-8 2-20z"},{"id":"OR","c":[171,164],"d":"M1440 1122l7-4 9 1 4 9-3 8 6 9 11 3 16-4 7 3 21 26 4 25-1 18-4 10 2 10-6 14 2 8 34 25 8 0 5 6 8 4 36-4 29-10 9 5 27 2 12 9 12 1 13 10 1 13 8 1 7-5 18 3 5 4 38-9 6 1 8 11 13 4 26 1 11-6 24-3 39 3 12-9 13 6 31 1 16 6 21-8 206 50 55 12 2 8 8 24 13 14 10 3 5 10-1 9 6 14-40 49-18 34-14 13-5 9 1 10-6 10-12 13-19 7-18 29-14 12 0 10-6 5 4 13-5 7 5 7 8-2 6 9 11 3-1 7 8 5 0 5-14 10 3 11-10 24-9 11-60 265-16 70-23-6-339-81-36-9-25-6-113-30-421-122-5-11-5-5-2-37 7-35 10-17 5-21-8-18 0-21 28-36 18-34-1-6 22-20 14-20 30-60 50-126 8-30 32-58 18-62 14-29 2-18 8-27-1-8 8-3 5-12 1-18-7-14 8-5 7 14 21-1 4 6z"},{"id":"PA","c":[749,240],"d":"M7086 2260l24-16 21-18 2-7 5-6 10 1 21-18 10-8 9 50 262-48 336-68 15 17 22 4 7 6 13 41 12 12 14 5 22 1 9 11-9 5-5 10-7 28-23 40 13 15-2 19-9 7 4 23 3 13 7-3 9 3 8 24 13 0 44 38-13 8-3 9-9 5-22 25 1 13-11 9-16 7-8 9 0 1-11-3-12 1-12 6-7 7-5 14-2 1-48 10-455 89-12 2-40 7-106 18-23-141-5-30-7-39z"},{"id":"RI","c":[831,206],"d":"M8284 2132l2-7-3-10 5-2-18-72-10-36 25-8 30-9 6 23 6-1 6 19 11 4 12 11 10 1 9 29-2 3-6 7-14-2-1 7-16 4-4 17-9 2-39 22zM8322 2152l2-14 6-3 8 16-10 4z"},{"id":"SC","c":[728,377],"d":"M6910 3624l1-9 46-22 6 0 8-10 22-9 17-11 206-21 0 14 4 5 14-14 28 28 1 21 169-24 202 146-19 10-25 26-26 47-7 31 3 23-5 10-15 15-2 17-19 4-7-5-8 7-3 7 7 7-17 18-3 9-20 17-1 9-15 18-22 9-26 23-11 4-9-4-2 7 10 15-1 9-21 14-20-7-7 8 18 11-7 12-19 15-1 4-1 8-21-9-5 4-12-4-3-11-7-11 3-7-3-11-12-13-1-10-15-13-20-8-11-41-15-19-2-14-18-10-25-9-3-9-14-6-1-11-15-6-2-22-11-4-7-9-13-8-9-1-31-35-17-7-14-11-7-1-17-23-13-11-7-17-25-40-19 2-8-2-19-16-30-14-3-8 4-6-1-6 24-29z"},{"id":"SD","c":[440,196],"d":"M3900 1821l3 0 13-164 1-12 50 4 455 29 399 12 67 1-1 12-2 10-11 16-20 14-4 7 18 34 5 5 20 7 9 12-1 329-1 10-19 0 0 12 10 9-1 16-7 2 8 13 6 0 5 20-3 9-7 5 3 7-4 5 3 3-17 34-1 10 14 16 6 16 0 9 5 3-8 2-3-5-12 0-13-18 1-11-11 0-3-7-14-7-8 2-8-7-15-2-14-16-24-3-5 4-34 0-21-4-13 17-12 1-15-15-38-17-9-13-339-14-340-23-74-6 5-54 22-262z"},{"id":"TN","c":[641,351],"d":"M5825 3716l16-5 4-15 11 2-3-25-10-4 6-6 4-11-4-9 10-2 3-8-4-7 1-10 12 1 3-13 8-4-13-12 6-12 7 1 21-13-1-12 11-5-6-9-8-10 6-4 1-12 12-10-5-9-11-7 2-5 11 1 7-8-9-5 1-6 12-2 1-6-5-7 3-9-3-6 18-2 202-15 2-10-8-24 33 0 0 6 184-20 9 1 6-3 151-9 29-5 237-21 2-3 30-4 226-31 1-4 40-6-3 6-2 10 2 12-4 11 7 14-19 1-10 10-13 36-14 6-3-6-11-3-7 7-5 0-15 12-6 15-13 12-8-3 1-10-6-6-21 16-3 14-8-4-6 5 3 10-10 19-10 0-17 7-4 8-8 3-5 11-8 1-20 21-41 6-27 24-6 9 3 7-4 5 3 9-10 11-12 2-7-4-8 13 0 41-29 4-145 17-20 2-39 4-353 30 0 2-8 1-233 17-78 5z"},{"id":"TX","c":[444,441],"d":"M3915 3426l6 1 125 8 321 18-15 365 11-3 34 38 14 2 3-6 25 6 4-11 7 1 20 24 3 18 38 4 10 8 21 6 7 0 7-6 10 4 16 16 9-4 8-13 30 9 7-8 6 29 20 3-1 21 13 5 31-26 9 5 2 9 6 4 11-3 6 17 11 1 9-8 17-9 6 13-6 7 8 16 9-2 6-23 11-5 0-6 5-5 7-1 2 9 7 10 8-4 3 5 10 2 8-16 11 7-1 10 11 2 3 8 10-1 12 16 13-14 7 4 12-15 34-9 17 4 34-13 7 0 5 7 26 4 11-2 9-16 11 4 16 14 10 2 22 21 12-2 8 8 22 6 7 9 6-3 11 11 10 4 22-3 4-4 22 7 2 74 0 26 1 26 3 167 11 12 10 6 10 16 8 20-4 21 7 11 10 4-3 7 13 17-1 14 10 8 2 14 11-1-1 41 3 8-15 46-15 26 5 22-7 6-2 12 9 10 1 42-35 48 15 20-4 2-31 3-99 46-10 12 2 7-49 35-58 53-10 1-146 81-18 20-32 18-26 20-36 38-23 35-26 53-11 36-4 32 1 33 28 108 8 62-2 4-9-3-22 7-5 4-1 11-9 0-5-7-7 0-15-11-10-13-25-10-37-2-5 4-8-3-18 0-41-28-29-10-7 3-20-18-5-8-14 2-23-11-9 3-5-6 4-9-2-5-11-9-5-33-10-22-9-7-10-20-9-8 4-25-3-12-6-13-7-3 8-19-1-16-6 0 1-15-4-7-25-8-22-24-9-19-4-17-9-5-14-25-30-25-18-50-1-11-16-17-4-27-15-19-6-37-15-14-3-11-14-16-17-11-10-18-12-4-9-9-10-1-7-11 0-12-10-4-4-15-26-12-15 5-50-11-24 1-29-18-8 3-8 17-19-4-7 5-21 1-3 12-21 27-4 23-8 8-4 12 2 9-8 8-13 5-7 10-7 3-10 19-25-2-28-18-10-11-31-16-10-13-29-10-13-7-13-11-12-20-22-13-26-27-2-18-15-28-3-21 3-35-8-18-14-18-6-41-8-2-3-12-10-3-23-24-15-4-12-8 0-7-23-22-9-21-22-15-13-24-10-7-2-9-7-6-12-2-14-13-14-21-3-11-15-27-11 0-6-8-15-18 6-24 277 29 280 23z"},{"id":"UT","c":[273,275],"d":"M2482 2239l8-44 30 6 333 57 44 7-12 78-18 108 249 37 27 4-4 32-67 476-1 21-17 127-13 91-66-9-260-40-391-69-12-3 3-16z"},{"id":"VA","c":[746,305],"d":"M6795 3320l67-30 6-21 10-1 16-8 3-8-1-10 16-12 3-7-2-10 22-20 28-16 19-24 30-35 6 4-6 12 7 5 9 16 8 7 11 1 16 11 17-3 18-15 7-14 23 16 15-11 39-17-9-8 2-7 4-1 11 8 30-25 13 7 22-24-1-10 8-8-12-10 9-29 26-45 3-28 16-20-4-7 9-9 4-15 0-31 17 4 12 17 27 3 21-51 2-19 6-17 21 11 9-26 12-9 14-18 5-16 10-16-3-5 1-17 6-16-5-21 85 48 3-19 5-19 6 0 13 0 22 12-7 13 2 7 9 7 32 3 2 7 15 1 5 5 5 5 9 5 1 5 2 9 0 1 1 15-10 9 2 7-14 2-3 1-4 15-1 18 4 16 10 7 29-11 6 10 12 9 0 6 20 6 32-4 4 6 19 14 41 16 0 11-7 9 2 23 9 9 0 11 14 33-1 12-20-12-6 4 15 18-3 10 23 22-1 16 19 10 16 1 5-5 7-1 27 51 7 14-208 44-323 61-115 19-178 22-26 3 3-6-40 6-1 4-226 31-30 4zM7893 2887l10-11 5-10 53-18-8 28-4 9-9-1-6 8-8 34 2 20-6 16 3 5-11 33-1 20-14 23-6-1-14-33 1-54 11-38-2-7 10-8 4-7z"},{"id":"VT","c":[805,166],"d":"M7921 1510l19-6 202-51 14-4-2 8 8 11-10 34 16 19 3 8-4 8 3 8-10 18-11 7-3 10-22 11-4 7 3 20 7 14-5 23 3 7-5 16 2 13-9 19-1 22-5 8 9 47 1 32 8 27-9 11 0 17 5 11 11 6 4 6-47 9-29 7-32 7-6-10-26-135-15-14-7 13-5-5 2-34-7-7 0-11-7-9-3-15-6-4 0-24 6-19-6-18 1-16-20-30-1-35-8-8 2-13z"},{"id":"WA","c":[188,102],"d":"M2345 829l29 6-106 469-6 9 7 11 0 20 3 6-10 14 4 6 0 12-55-12-206-50-21 8-16-6-31-1-13-6-12 9-39-3-24 3-11 6-26-1-13-4-8-11-6-1-38 9-5-4-18-3-7 5-8-1-1-13-13-10-12-1-12-9-27-2-9-5-29 10-36 4-8-4-5-6-8 0-34-25-2-8 6-14-2-10 4-10 1-18-4-25-21-26-7-3-16 4-11-3-6-9 3-8-4-9-9-1-15-6-2-8-9 3-5-3-11 5-9-13-15 1 21-65 14 3 7-5-5-9-11-8 2-32-4-5 11-42 2-25-7-15 7-63-7-30-8-13-1-15 5-24-1-11 14-24-1-17 8 1 27 29 30 22 4 9 45 17 40 21 10 2 14-7 13 20 32-1 5 10-7 23 4 11 15-5 2-5-6-8 5-14-2-11-8-8-1-13 18-25 0-11 12-18-1-27 3-21-5-10-1-11 11-9 330 91zM1612 698l21 3 7-2 8-9 6-1 12 13 5 17-10 8 1 9-4 9-6 3-1 10-9 0-27-25z"},{"id":"WI","c":[576,191],"d":"M5474 1537l7 4 18-2 31-14 8 0 19-9 18-14 6 4 23-16-1-11 8-4 24 19-16 30 4 7-8 8-4 13 7 1 13-9 5-4 2-8 23 18 8-1 9 5 2-1 4 5 7-4 16 9 14 30 135 28 38 19 9-2 8 2 4 4 16-7 16 7 3-3 10 5 8-1 18 6 6 8-7 11 4 4 8 2 6-3 5 6 11 1 14 14-5 4 7 8-2 25-5 6 0 17 14-1 6-6 6 2-8 33 14 16 8 1-4 10 0 13-23 6-4 6 2 9-17 31 0 20-5 8 5 6 8 1 9-16 12-7 6-10-1-6 17-26 17-8 20-38 2-16 9-2 6-8 1-9 6-7 10-1 1 12-7 9-1 20-9 13-6 25-9 10-18 48-9 51 7 20-3 10-14 16-8 40 7 19 0 17-9 22 1 14-10 35 1 34 5 11-2 10 8 13 2 16 11 13-3 39 3 16-360 23-28 1-5-12-4-9-34-9-10-6-8-11-5-16-5-7-8-43 15-23-7-11-14-11 0-5-4-9 1-9-3-12-6-19 3-20-7-15-21-27-18-4-21-18-13-6-11-12-4-16-6-8-37-14-8-7-3-10-7-4-25-2-35-35 6-32-2-16-5-7 8-10-4-32 8-9 6-20-15-21-17-3 1-26 12-15 6-17 22-17 10-1 3-6 12-3 2-7 5-4-4-110 11 0 8-13zM5629 1470l16-6 12 2 7 14-1 5-3 4-12 2zM6148 1731l12-7 5 7-11 23-8-10z"},{"id":"WV","c":[717,288],"d":"M6899 2980l-2-14 6 3 32-14 4-28 13-5-10-35 6-5 2-16 10-23 5-3 10 6 8 11 10-5 6-7-7-19 8-6-3-14 8-18 15-3 0-10 12-17 7 2 4 7 6 0 13-10 15-14 6-12 25-33 3-10-7-9 5-8 0-23 7-11-3-20 12-45-6-14 2-12-5-14-8-10 4-8 7 0 8-6 5 30 23 141 106-18 40-7 5 35 10 61 26-25 21-35 8-1 12 4 1-8 19-33 11 13 36-1 8-20 40-17 13 11 11-3 14 1 3 11 17 21 0 9 5 5-5 19-3 19-85-48 5 21-6 16-1 17 3 5-10 16-5 16-14 18-12 9-9 26-21-11-6 17-2 19-21 51-27-3-12-17-17-4 0 31-4 15-9 9 4 7-16 20-3 28-26 45-9 29 12 10-8 8 1 10-22 24-13-7-30 25-11-8-4 1-2 7 9 8-39 17-15 11-23-16-7 14-18 15-17 3-16-11-11-1-8-7-9-16-7-5 6-12-6-4-14 1-38-22-7-13-16-19-11-7 2-12-28-26 3-35z"},{"id":"WY","c":[340,215],"d":"M3773 1809l127 12-4 57-22 262-5 54-6 70-24 284-2 21-61-6-240-22-282-34-111-15-27-4-249-37 18-108 12-78 10-65 60-375 3-19 4-28 12-69 332 49 293 36z"}];
+const mapXY = (lat, lon) => [(lon - MAP_LAND.lon0) * MAP_LAND.cos * MAP_LAND.k, (MAP_LAND.lat1 - lat) * MAP_LAND.k];
+const endName = (n) => n === '三条大橋' ? '京都' : n === '鉢石' ? '日光' : n;
+const headName = (n) => n === '鉢石' ? '日光 鉢石' : n;
+const MAP_SC = 1.31;
+function roadMap(o) {
+  const { S, P, sc, pad } = o, f1 = (n) => n.toFixed(1), u = (px) => px / sc;
+  const xs = P.map(p => p[0]), ys = P.map(p => p[1]);
+  let vx = Math.min(...xs) - pad, vy = Math.min(...ys) - pad, vw = Math.max(...xs) - vx + pad, vh = Math.max(...ys) - vy + pad;
+  if (vw < u(380)) { vx -= (u(380) - vw) / 2; vw = u(380); }
+  if (vh < u(300)) { vy -= (u(300) - vh) / 2; vh = u(300); }
+  const path = (n, tail, fly) => {
+    let d = '';
+    for (let i = 1; i <= n; i++) if (!!S[i].fly === fly) d += `M${f1(P[i - 1][0])} ${f1(P[i - 1][1])}L${f1(P[i][0])} ${f1(P[i][1])}`;
+    if (tail && S[n + 1] && !!S[n + 1].fly === fly) d += `M${f1(P[n][0])} ${f1(P[n][1])}L${f1(tail[0])} ${f1(tail[1])}`;
+    return d;
+  };
+  const on = (i) => i <= o.upto, last = S.length - 1, dash = `stroke-dasharray:${f1(u(2))} ${f1(u(7))}`;
+  let lines = `<path d="${path(last, null, false)}" class="all" style="stroke-width:${f1(u(3))}"/><path d="${path(last, null, true)}" class="fly" style="stroke-width:${f1(u(3))};${dash}"/>`;
+  if (o.upto >= 0) lines += `<path d="${path(o.upto, o.cur, false)}" class="walk" style="stroke-width:${f1(u(5))}"/><path d="${path(o.upto, o.cur, true)}" class="fly on" style="stroke-width:${f1(u(4))};${dash}"/>`;
+  const dots = S.map((s, i) => `<circle cx="${f1(P[i][0])}" cy="${f1(P[i][1])}" r="${f1(u(on(i) ? 4.5 : 3.5))}" class="${on(i) ? 'on' : ''}"/>`).join('');
+  const FS = 12.5, placed = [], leads = [];
+  const boxOf = (x, y, w, ox, oy) => {
+    const h = u(FS * 1.25);
+    const x0 = ox > 0.6 ? x : ox < -0.6 ? x - w : x - w / 2;
+    const y0 = oy < -0.3 ? y - h : oy > 0.3 ? y : y - h / 2;
+    return [x0 - u(2), y0 - u(4), x0 + w + u(2), y0 + h + u(4)];
+  };
+  const out = (b) => o.keepIn && (b[0] < vx || b[2] > vx + vw || b[1] < vy || b[3] > vy + vh);
+  const hits = (b) => out(b) || placed.some(a => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]);
+  if (o.keepIn) P.forEach(p => placed.push([p[0] - u(5), p[1] - u(5), p[0] + u(5), p[1] + u(5)]));
+  const others = (o.others || []).map(x => {
+    placed.push(boxOf(x.xy[0], x.xy[1] + u(10), u(11.5) * [...x.name].length, 0, 1));
+    return `<circle cx="${f1(x.xy[0])}" cy="${f1(x.xy[1])}" r="${f1(u(7))}" class="pm ot" style="stroke-width:${f1(u(2.5))}"/><text x="${f1(x.xy[0])}" y="${f1(x.xy[1] + u(11))}" text-anchor="middle" dominant-baseline="hanging" class="pn ot" style="font-size:${f1(u(11.5))}px;stroke-width:${f1(u(3.5))}px">${esc(x.name)}</text>`;
+  }).join('');
+  const labels = S.map((s, i) => {
+    const p = P[i], q0 = P[Math.max(0, i - 1)], q1 = P[Math.min(S.length - 1, i + 1)];
+    let dx = q1[0] - q0[0], dy = q1[1] - q0[1];
+    const len = Math.hypot(dx, dy) || 1; dx /= len; dy /= len;
+    let nx = dy, ny = -dx;
+    if (ny > 0) { nx = -nx; ny = -ny; }
+    const first = i % 2 === 0 ? 1 : -1;
+    const w = u(FS) * [...s.name].length;
+    let pick = null;
+    for (const extra of [0, 12, 24, 36, 48, 60, 72]) {
+      for (const shift of [0, 1, -1, 2, -2]) {
+        for (const side of [first, -first]) {
+          const ox = nx * side, oy = ny * side;
+          const x = p[0] + ox * u(10 + extra) + dx * shift * u(16), y = p[1] + oy * u(11 + extra) + dy * shift * u(16);
+          const b = boxOf(x, y, w, ox, oy);
+          if (!hits(b)) { pick = { x, y, ox, oy, b, extra: extra || (shift ? 1 : 0) }; break; }
+        }
+        if (pick) break;
+      }
+      if (pick) break;
+    }
+    if (!pick) { const ox = nx * first, oy = ny * first, x = p[0] + ox * u(10), y = p[1] + oy * u(11); pick = { x, y, ox, oy, b: boxOf(x, y, w, ox, oy), extra: 0 }; }
+    placed.push(pick.b);
+    if (pick.extra) {
+      const ex = pick.x - pick.ox * u(4), ey = pick.y - pick.oy * u(4);
+      leads.push(`<line x1="${f1(p[0])}" y1="${f1(p[1])}" x2="${f1(ex)}" y2="${f1(ey)}"/>`);
+    }
+    const anchor = pick.ox > 0.6 ? 'start' : pick.ox < -0.6 ? 'end' : 'middle';
+    const base = pick.oy < -0.3 ? 'auto' : pick.oy > 0.3 ? 'hanging' : 'central';
+    const cls = i === o.at ? 'at' : on(i) ? 'on' : '';
+    return `<text x="${f1(pick.x)}" y="${f1(pick.y)}" text-anchor="${anchor}" dominant-baseline="${base}" class="${cls}">${esc(s.name)}</text>`;
+  }).join('');
+  const c = o.cur || P[0];
+  return `<div class="mapw" data-cx="${f1((c[0] - vx) * sc)}" data-cy="${f1((c[1] - vy) * sc)}"><svg class="map" viewBox="${f1(vx)} ${f1(vy)} ${f1(vw)} ${f1(vh)}" style="width:${Math.round(vw * sc)}px;height:${Math.round(vh * sc)}px"
+      role="img" aria-label="${esc(o.aria)}">
+    <rect x="${f1(vx)}" y="${f1(vy)}" width="${f1(vw)}" height="${f1(vh)}" class="sea"/>${o.base(u)}${o.after ? o.after(u, hits) : ''}
+    <g class="lead" style="stroke-width:${f1(u(0.8))}">${leads.join('')}</g>
+    ${lines}${dots}
+    <g class="lb" style="font-size:${f1(u(12.5))}px;stroke-width:${f1(u(3.5))}px">${labels}</g>
+    ${others}${o.cur ? `<circle cx="${f1(o.cur[0])}" cy="${f1(o.cur[1])}" r="${f1(u(8))}" class="me" style="stroke-width:${f1(u(3))}"/>` : ''}</svg></div>
+    <div class="maphint">${esc(o.hint)}</div>`;
+}
+function mapHtml(t) {
+  const road = tourOf(t).roads[t.road], S = road.stations, P = S.map(s => mapXY(s.lat, s.lon));
+  return roadMap({
+    S, P, sc: MAP_SC * Math.max(1, 9 / (road.total / (S.length - 1))), pad: 40, upto: t.at.no, at: t.at.no, cur: curXY(t, P),
+    base: (u) => `<path d="${MAP_LAND.d}" class="land" style="stroke-width:${u(1).toFixed(1)}"/>`,
+    aria: `${road.name}の地図。今は${t.at.label}`, hint: '地図を指で動かすと、ぜんぶの宿の名前が見られます'
+  });
+}
+const nStates = (t) => t.states.filter(s => s !== 'DC').length;
+const statesSvg = (t) => `<g class="st" transform="scale(.1)">${MAP_USA.map(s => `<path d="${s.d}" class="${s.id === t.at.st && !t.goalDone ? 'at' : t.states.includes(s.id) ? 'on' : ''}"/>`).join('')}</g>`;
+const plate = (en, top, cls) => `<div class="plate${cls ? ' ' + cls : ''}"><small>${esc(top)}</small><b class="${en.length > 13 ? 'l' : ''}">${esc(en.toUpperCase())}</b></div>`;
+const stEn = (s) => s.st === 'DC' ? 'UNITED STATES' : s.stEn.toUpperCase();
+const placeOf = (s) => `${s.place}${s.cap ? '・州都' : ''}`;
+const cardRows = (s) => `<div class="tc">${s.sight ? `<i>名所</i><span>${esc(s.sight)}</span>` : ''}${s.food ? `<i class="k2">名物</i><span>${esc(s.food)}</span>` : ''}${s.trivia ? `<i class="k3">豆知識</i><span>${esc(s.trivia)}</span>` : ''}</div>`;
+const cardHtml = (s) => `<div class="tcard"><div class="hd">${plate(s.en, stEn(s))}<div class="nm2">${esc(s.label)}<small>${esc(placeOf(s))}</small></div></div>${cardRows(s)}</div>`;
+function cardSheet(s) {
+  const box = $('#edit'), close = () => { box.style.display = 'none'; $('#edit-panel').innerHTML = ''; };
+  $('#edit-panel').innerHTML = `<div style="text-align:center">${plate(s.en, stEn(s))}<h3 style="margin-top:8px">${esc(s.label)}</h3><div class="now" style="margin-bottom:4px">${esc(placeOf(s))}</div></div>${cardRows(s)}<div class="btns" style="margin-top:16px"><button id="cd-no">閉じる</button></div>`;
+  box.style.display = 'flex';
+  box.onclick = (e) => { if (e.target === box) close(); };
+  $('#cd-no').onclick = close;
+}
+const matesOf = (p, t) => t !== p.trip ? [] : state.data.people.filter(x => x !== p && x.trip && x.trip.tour === t.tour);
+const roadXY = (r) => r.stations.map(s => [s.x, s.y]);
+function usMap(p, t) {
+  const roads = tourOf(t).roads, cur = curXY(t, roadXY(roads[t.road]));
+  let go = '', fly = '';
+  const seg = (a, b, f) => { const d = `M${a[0]} ${a[1]}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`; if (f) fly += d; else go += d; };
+  roads.slice(0, t.road + 1).forEach((r, ri) => {
+    const P = roadXY(r);
+    r.stations.forEach((s, i) => { if (i && (ri < t.road || i <= t.at.no)) seg(P[i - 1], P[i], s.fly); });
+    if (ri === t.road && t.next) seg(P[t.at.no], cur, t.next.fly);
+  });
+  const ps = matesOf(p, t).map(x => ({ name: x.name, xy: curXY(x.trip, roadXY(roads[x.trip.road])), c: 'ot' })).concat([{ name: p.name, xy: cur, c: 'me' }]);
+  const marks = ps.map((m, i) => {
+    const [x, y] = m.xy, near = ps.some((q, j) => j !== i && Math.abs(q.xy[0] - x) < 190 && Math.abs(q.xy[1] - y) < 60);
+    const left = x > 780, dy = near ? (m.c === 'me' ? -26 : 34) : 0;
+    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${m.c === 'me' ? 17 : 14}" class="pm ${m.c}" style="stroke-width:6"/>` +
+      (ps.length === 1 ? '' : `<text x="${(x + (left ? -23 : 23)).toFixed(1)}" y="${(y + dy).toFixed(1)}" text-anchor="${left ? 'end' : 'start'}" dominant-baseline="central" class="pn ${m.c}" style="font-size:33px;stroke-width:9px">${esc(m.name)}</text>`);
+  }).join('');
+  return `<svg class="usmap" viewBox="-4 0 983 610" role="img" aria-label="アメリカの地図。${nStates(t)}州に着きました">${statesSvg(t)}
+    <path class="fr" d="M14 432H196L262 498V604M262 498H330L386 560V604"/><path class="rt" d="${go}"/><path class="rt f" d="${fly}"/>${marks}</svg>`;
+}
+function legMap(p, t, ri) {
+  const T = tourOf(t), road = T.roads[ri], S = road.stations, P = roadXY(road), here = ri === t.road;
+  const gap = S.slice(1).map((s, i) => Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1])).sort((a, b) => a - b);
+  const sc = Math.max(1.5, Math.min(4.6, 80 / gap[Math.floor(gap.length / 2)]));
+  return roadMap({
+    S, P, sc, pad: 64 / sc, keepIn: true,
+    upto: ri < t.road ? S.length - 1 : here ? t.at.no : -1, at: here ? t.at.no : -1, cur: here ? curXY(t, P) : null,
+    others: matesOf(p, t).filter(x => x.trip.road === ri).map(x => ({ name: x.name, xy: curXY(x.trip, P) })),
+    base: () => statesSvg(t),
+    after: (u, hits) => MAP_USA.map(s => {
+      const name = T.states.find(x => x.id === s.id).name, w = u(12.5) * [...name].length, h = u(8), [x, y] = s.c;
+      return hits([x - w / 2, y - h, x + w / 2, y + h]) ? '' : `<text x="${x}" y="${y}" class="sn" dominant-baseline="central" style="font-size:${u(11).toFixed(2)}px">${esc(name)}</text>`;
+    }).join(''),
+    aria: `${road.name}の地図`, hint: '地図を指で動かすと、ぜんぶの町の名前が見られます'
+  });
+}
+function usaMore(p, t) {
+  const T = tourOf(t), past = t !== p.trip, ri = state.leg == null ? (past ? 0 : t.road) : state.leg, road = T.roads[ri], S = road.stations;
+  const got = (s) => t.goalDone || s.road < t.road || (s.road === t.road && s.no <= t.at.no);
+  let html = '';
+  if (!past) {
+    const g = t.gains, n = Math.round(T.km.perfect / t.perfectKm);
+    if (!t.goalDone) html += `<div>時間どおりに飲んで「飲んだ」を押すと進みます:ぴったり(予定の前後${state.data.rules.tiers[0].max}分)${g.perfect}km・セーフ ${g.safe}km・遅れ ${g.late}km。飲み忘れは進めませんが、戻りはしません${n > 1 ? `(1日${n}回なので、1回分は ${n}分の1。時間どおりなら1日 ${T.km.perfect}km)` : ''}</div>`;
+    html += cardHtml(t.at);
+  }
+  html += `<h4>集めた州 ${nStates(t)}/50州<small>${t.states.includes('DC') ? 'と 首都ワシントンDC' : ''}${past ? '' : ` ${kmf(t.km)}km / ${kmf(T.total)}km`}</small></h4>${usMap(p, t)}`;
+  html += `<h4>${ri + 1} ${esc(road.name)}<small>${kmf(road.total)}km・${S.length - 1}か所</small></h4>
+    <div class="legs">${T.roads.map((r, i) => `<button data-leg="${i}" class="${t.goalDone || i < t.road ? 'on' : i === t.road ? 'at' : ''}${i === ri ? ' sel' : ''}" aria-label="${esc(r.name)}">${i + 1}</button>`).join('')}</div>
+    ${legMap(p, t, ri)}
+    <div class="twns">${S.map(s => got(s) ? `<button data-card="${s.road}-${s.no}" class="${!t.goalDone && s.road === t.road && s.no === t.at.no ? 'at' : ''}">${esc(s.name)}</button>` : `<span>${s.fly ? '✈ ' : ''}${esc(s.name)}</span>`).join('')}</div>
+    ${got(S[0]) ? '<div class="maphint">着いた町を押すと、カードが見られます</div>' : ''}`;
+  const list = T.states.filter(s => s.id !== 'DC').sort((a, b) => a.name.localeCompare(b.name, 'ja'));
+  html += `<h4>50州の一覧</h4><div class="sts">${list.map(s => `<span class="${s.id === t.at.st && !t.goalDone ? 'at' : t.states.includes(s.id) ? 'on' : ''}">${t.states.includes(s.id) ? '✓ ' : ''}${esc(s.name)}</span>`).join('')}</div>
+    <div class="note">道のりは、となりの町どうしを直線で結んだ距離です(飛行機で移る所は 200km と数えます)。${past ? '' : 'まわり終えたら、次の薬から日本の街道(日本橋)に戻ります'}</div>`;
+  return html;
+}
+function usaHtml(p) {
+  const t = p.trip, road = tourOf(t).roads[t.road], S = road.stations;
+  const pct = (km) => (km / road.total * 100).toFixed(2) + '%';
+  const dots = S.map(s => `<i class="${s.no <= t.at.no ? 'on' : ''}" style="left:${pct(s.km)}"></i>`).join('');
+  const l3 = t.goalDone ? `全米50州 制覇!${t.then ? `<span>次の薬から ${esc(t.then.start)}を出発します</span>` : ''}`
+    : `${t.next.fly ? '次は 飛行機で ' : '次の '}${esc(t.next.label)}まで あと${t.toNext}km<span>(ぴったり${t.toNextPerfects}回)</span>`;
+  let html = `<div class="card trip" data-trip><div class="l1">${p.isMe ? '' : `<span class="who">${esc(p.name)} さん</span>`}<span>アメリカ一周・${t.road + 1} ${esc(road.name)}</span><span class="cnt">${nStates(t)}/50州</span><span class="open">${state.tripOpen ? '▲' : '▼'}</span></div>
+    <div class="here"><b>${esc(t.at.label)}</b><small>${esc(placeOf(t.at))}・${esc(t.at.en)}</small></div>
+    <div class="road"><span class="fill" style="left:0;width:${pct(t.pos)}"></span>${dots}<span class="me" style="left:${pct(t.pos)}"></span></div>
+    <div class="ends"><span class="a">${esc(road.from)}</span><span class="b">${esc(road.goal)}</span></div><div class="l3">${l3}</div>`;
+  if (state.tripOpen) html += `<div class="more usa">${usaMore(p, t)}<button class="tclose" data-tclose>▲ 閉じる</button></div>`;
+  return html + '</div>';
+}
+function placeMap() {
+  const mw = document.querySelector('.mapw');
+  if (!mw) return;
+  if (state.mapScroll == null) state.mapScroll = [Math.max(0, Number(mw.dataset.cx) - mw.clientWidth / 2), Math.max(0, Number(mw.dataset.cy) - mw.clientHeight / 2)];
+  mw.scrollLeft = state.mapScroll[0]; mw.scrollTop = state.mapScroll[1];
+  mw.onscroll = () => { state.mapScroll = [mw.scrollLeft, mw.scrollTop]; };
+}
+function tripHtml(p) {
+  const t = p.trip, d = state.data, R = d.rules;
+  if (!t) return '';
+  if (t.states) return usaHtml(p);
+  const roads = tourOf(t).roads, road = roads[t.road], S = road.stations;
+  const pct = (km) => (km / road.total * 100).toFixed(2) + '%';
+  const passed = (s) => s.no <= t.at.no;
+  const dots = S.map(s => `<i class="${passed(s) ? 'on' : ''}" style="left:${pct(s.km)}"></i>`).join('');
+  const mark = road.mark ? S.find(s => s.name === road.mark) : null;
+  const bar = `<div class="road"><span class="fill" style="left:0;width:${pct(t.pos)}"></span>${dots}<span class="me" style="left:${pct(t.pos)}"></span></div>
+    <div class="ends"><span class="a">${esc(endName(road.from))}</span>${mark ? `<span class="m" style="left:${pct(mark.km)}">${esc(mark.name)}</span>` : ''}<span class="b">${esc(endName(road.goal))}</span></div>`;
+  const next = t.next ? `次の ${esc(t.next.label)}まで あと${t.toNext}km<span>(ぴったりなら${t.toNextPerfects}回)${t.next.name === t.goal ? '' : `・${esc(t.goal)}まで ${t.toGoal}km`}</span>` : '';
+  let html = `<div class="card trip" data-trip><div class="l1">${p.isMe ? '' : `<span class="who">${esc(p.name)} さん</span>`}<span>${esc(road.full)}(${esc(headName(t.from))}→${esc(headName(t.goal))})${t.round ? ` ${t.round + 1}巡目` : ''}</span><span class="open">${state.tripOpen ? '▲' : '▼'}</span></div>
+    <div class="here"><b>${esc(t.at.label)}</b><small>${esc(t.at.kind)}・${esc(t.at.place)}</small></div>${bar}<div class="l3">${next}</div>`;
+  if (state.tripOpen) {
+    const T = R.tiers, g = t.gains;
+    const rds = roads.map((r, i) => `<span class="${i === t.road ? 'at' : t.done[r.id] > t.round ? 'on' : ''}">${esc(r.name)}</span>`).join('<i>→</i>');
+    const doneRoads = roads.filter(r => t.done[r.id] > 0).map(r => `${esc(r.name)} ${t.done[r.id]}回`).join('・');
+    html += `<div class="more"><div class="ln">時間どおりに飲んで「飲んだ」を押すと進みます:ぴったり(予定の前後${T[0].max}分)${g.perfect}km・セーフ ${g.safe}km・遅れ ${g.late}km。飲み忘れは進めませんが、戻りはしません</div>
+      <div class="ln">五街道をめぐります。京都に着いたら中山道で江戸へ帰り、甲州街道・日光街道・奥州街道へ(この3つは日本橋から出発)。ひと回りしたら、また東海道へ</div>
+      <div class="rds">${rds}<i>→</i><span>また東海道</span></div>
+      <div class="ln">これまで ${t.km}km 歩きました${doneRoads ? `(歩き終えた街道:${doneRoads})` : ''}</div>
+      ${mapHtml(t)}
+      <div class="stns">${S.map(s => `<span class="${s.no === t.at.no ? 'at' : passed(s) ? 'on' : ''}">${s.no === 0 || s.no === S.length - 1 ? '' : s.no + ' '}${esc(s.name)}</span>`).join('')}</div>
+      <div class="note">${esc(road.name)}は ${road.total}km。宿の間の道のりは${esc(road.source || '『宿村大概帳』の里程')}から</div></div>`;
+  }
+  if (d.today < R.tripStart) html += `<div class="note">${dlabel(R.tripStart)} の薬から、日本橋を出発します</div>`;
+  if (t.upcoming) html += `<div class="note">${dlabel(t.upcoming.from)} の薬から ${esc(t.upcoming.name)}。${esc(t.upcoming.start)}を出発します</div>`;
+  html += '</div>';
+  const past = t.past[t.past.length - 1];
+  if (past && past.states) {
+    html += `<div class="card trip" data-past><div class="l1"><span class="who">アメリカ一周</span><span>の地図とカード</span><span class="cnt">${nStates(past)}/50州</span><span class="open">${state.pastOpen ? '▲' : '▼'}</span></div>
+      ${state.pastOpen ? `<div class="more usa">${usaMore(p, past)}<button class="tclose" data-tclose>▲ 閉じる</button></div>` : ''}</div>`;
+  }
+  return html;
+}
+function chanceHtml(r) {
+  const d = state.data, T = d.rules.tiers;
+  if (d.today < d.rules.scoreStart) return '';
+  const due = dueMs(d.today, r.time), late = (nowMs() - due) / 60000, t = tierAt(late);
+  const perfect = t.grade === 'perfect';
+  const gain = d.today >= d.rules.tripStart ? ` ${d.people.find(p => p.isMe).trip.gains[t.grade]}km` : '';
+  let rest;
+  if (late < 0 && !perfect) rest = `<b>${hmMs(due - T[0].max * 60000)}</b>から ぴったり`;
+  else if (t.max != null) rest = `あと<b>${dur(Math.max(1, Math.ceil(due / 60000 + t.max - nowMs() / 60000)))}</b>`;
+  else rest = `日付が変わると<b>進めません</b>`;
+  const from = -T[1].max, to = T[2].max, span = to - from, w = (a, b) => ((b - a) / span * 100) + '%';
+  const nowPos = Math.min(100, Math.max(0, (late - from) / span * 100));
+  const tl = `<div class="tline"><i style="width:${w(-T[1].max, -T[0].max)};background:var(--safe)"></i><i style="width:${w(-T[0].max, T[0].max)};background:var(--gold2)"></i>` +
+    `<i style="width:${w(T[0].max, T[1].max)};background:var(--safe)"></i><i style="width:${w(T[1].max, T[2].max)};background:var(--late)"></i><span class="now" style="left:${nowPos}%"></span></div>`;
+  return `<div><div class="chance ${late < -T[1].max ? 'early' : t.grade}"><span>今押すと</span><span class="big">${esc(t.label)}${gain}</span><span class="rest">${rest}</span></div>${tl}</div>`;
+}
+function tick() {
+  if (state.view !== 'week' || !state.data) return;
+  document.querySelectorAll('[data-chance]').forEach(el => {
+    const r = state.data.people.find(x => x.isMe).week.rows.find(x => x.scheduleId === el.dataset.chance);
+    if (r) el.innerHTML = chanceHtml(r);
+  });
+}
+setInterval(tick, 15000);
+function showFx(g) {
+  const good = g.grade === 'perfect' || g.grade === 'safe';
+  const t = g.trip, b = g.before, arr = g.arrived || [], fin = g.finished;
+  const special = arr.length > 0;
+  const gap = g.late == null ? '' : g.late === 0 ? '予定の時刻ちょうど' : g.late > 0 ? `予定から ${dur(g.late)}` : `予定の ${dur(-g.late)}前`;
+  const seal = (txt, cls) => `<div class="seal${cls ? ' ' + cls : ''}" style="font-size:${txt.length >= 4 ? 15 : txt.length === 3 ? 19 : 24}px">${esc(txt)}</div>`;
+  let title, head, lines = '';
+  if (t.states) { showUsFx(g, gap); return; }
+  if (fin) {
+    const s = arr[arr.length - 1];
+    head = seal(s.name); title = g.allDone ? '五街道 踏破!' : `${esc(fin.name)} 踏破!`;
+    lines += `<div class="ln up">${esc(fin.goal)}に着きました。${fin.jump ? `日本橋に戻って、次は ${esc(t.roadName)}で ${esc(t.goal)}へ` : `次は ${esc(t.roadName)}で ${esc(t.goal)}へ向かいます`}</div>`;
+  } else if (arr.length) {
+    const s = arr[arr.length - 1];
+    head = seal(s.name); title = `${esc(s.label)}に着きました`;
+    lines += `<div class="ln">${esc(s.kind)}・${esc(s.yomi)}・今の ${esc(s.place)}</div>`;
+    if (s.note) lines += `<div class="ln nt">${esc(s.note)}</div>`;
+    if (arr.length > 1) lines += `<div class="ln nt">${arr.slice(0, -1).map(x => esc(x.label)).join('・')} も通りました</div>`;
+  } else {
+    head = seal('道中', 'step'); title = esc(g.label) + (g.grade === 'perfect' ? '!' : '');
+  }
+  lines += `<div class="gain">${g.km}km 進みました</div>`;
+  const pct = legPct(t.pos, t.at, t.next);
+  const startPct = special ? 0 : legPct(b.pos, b.at, b.next);
+  lines += `<div class="fbar"><i data-to="${pct}" style="width:${startPct}%"></i></div>`;
+  if (t.next) lines += `<div class="ln" style="color:var(--sub)">次の ${esc(t.next.label)}まで あと${t.toNext}km(ぴったりなら${t.toNextPerfects}回)</div>`;
+  if (!good && !special) lines += `<div class="ln down">時間どおりなら ${g.perfectKm}km 進めました</div>`;
+  openFx([`${head}<div class="lb">${title}</div><div class="ln" style="color:var(--sub)">${esc(g.label)}${gap ? ' ・ ' + gap : ''}</div>${lines}`],
+    good || special, fin ? 110 : special ? 50 : g.grade === 'perfect' ? 30 : 12, special ? 7000 : 4500);
+}
+function showUsFx(g, gap) {
+  const good = g.grade === 'perfect' || g.grade === 'safe', t = g.trip, b = g.before, arr = g.arrived, fin = g.finished;
+  const sub = `<div class="ln" style="color:var(--sub)">${esc(g.label)}${gap ? ' ・ ' + gap : ''}</div><div class="gain" style="font-size:25px;margin-top:4px">${g.km}km 進みました</div>`;
+  const pct = legPct(t.pos, t.at, t.next), startPct = arr.length ? 0 : legPct(b.pos, b.at, b.next);
+  const nextLine = t.next ? `<div class="fbar"><i data-to="${pct}" style="width:${startPct}%"></i></div><div class="ln" style="color:var(--sub)"><q>${t.next.fly ? '次は 飛行機で ' : '次の '}${esc(t.next.label)}まで</q> <q>あと${t.toNext}km(ぴったり${t.toNextPerfects}回)</q></div>` : '';
+  if (!arr.length) {
+    openFx([`${plate(t.next.en, t.next.fly ? '✈ 空の上' : '移動中', 'go')}<div class="lb">${esc(g.label)}${g.grade === 'perfect' ? '!' : ''}</div>${sub}${nextLine}${good ? '' : `<div class="ln down">時間どおりなら ${g.perfectKm}km 進めました</div>`}`],
+      good, g.grade === 'perfect' ? 30 : 12, 4500);
+    return;
+  }
+  const fresh = g.newStates.map(s => s.id);
+  let n = g.statesN - fresh.filter(s => s !== 'DC').length;
+  const pages = arr.map((s, i) => {
+    const last = i === arr.length - 1;
+    if (last && g.allDone) {
+      return `${plate('All 50 States', 'COMPLETE')}<div class="lb">全米50州 制覇!</div><div class="ln up us"><q>${esc(s.label)}に</q><q>帰ってきました</q></div><div class="ln"><q>首都ワシントンDCもまわって、</q><q>${kmf(t.km)}km の旅でした</q></div>${i ? '' : sub}` +
+        (t.then ? `<div class="ln nt"><q>次の薬から、${esc(t.then.start)}を出発します</q><q>(${esc(t.then.name)})</q></div>` : '');
+    }
+    let ns = '';
+    if (fresh.includes(s.st) && !arr.slice(0, i).some(x => x.st === s.st)) {
+      if (s.st !== 'DC') n++;
+      ns = `<div><span class="ns">${s.st === 'DC' ? 'アメリカの首都に着きました' : `はじめての州 ${n}/50州`}</span></div>`;
+    }
+    return `${plate(s.en, stEn(s))}<div class="lb" style="font-size:23px;line-height:1.3"><q>${esc(s.label)}に</q><q>着きました</q></div><div class="ln" style="margin-top:2px;color:var(--tea)">${esc(placeOf(s))}</div>${ns}${cardRows(s)}` +
+      (last && fin ? `<div class="ln up us"><q>${esc(fin.name)} 走破!</q> <q>次は ${esc(t.roadName)}へ</q></div>` : '') + (i ? '' : sub) + (last ? nextLine : '');
+  });
+  openFx(pages, true, g.allDone ? 160 : fin ? 110 : 50, 0);
+}
+function openFx(pages, good, n, ms) {
+  const fx = $('#fx');
+  let at = 0;
+  const draw = () => {
+    fx.querySelectorAll('.box').forEach(x => x.remove());
+    fx.insertAdjacentHTML('afterbegin', `<div class="box">${pages[at]}<div class="tap">${at < pages.length - 1 ? `タップで次の町へ(${at + 1}/${pages.length})` : 'タップで閉じる'}</div></div>`);
+    const bar = fx.querySelector('.fbar i');
+    if (bar) setTimeout(() => { bar.style.width = bar.dataset.to + '%'; }, 250);
+  };
+  fx.className = good ? '' : 'badfx';
+  fx.innerHTML = '';
+  draw();
+  if (good) {
+    const colors = ['#c8442f', '#2b4a7a', '#d9a441', '#6b8f71', '#e8dcc0'];
+    for (let i = 0; i < n; i++) {
+      const c = document.createElement('i');
+      c.className = 'cf';
+      c.style.cssText = `left:${Math.random() * 100}%;background:${colors[i % colors.length]};animation-duration:${1.6 + Math.random() * 1.6}s;animation-delay:${Math.random() * .5}s`;
+      fx.appendChild(c);
+    }
+  }
+  fx.style.display = 'flex';
+  const close = () => { clearTimeout(openFx._h); fx.style.display = 'none'; fx.innerHTML = ''; fx.onclick = null; };
+  fx.onclick = () => { if (at < pages.length - 1) { at++; draw(); } else close(); };
+  clearTimeout(openFx._h);
+  if (ms) openFx._h = setTimeout(close, ms);
+}
+function render() {
+  const d = state.data;
+  const p = d.people.find(x => x.personId === state.who);
+  const mine = p.isMe;
+  const w = p.week, mon = p.month;
+  let html = `<div class="top"><div><div class="sub">${dlabel(d.today)}</div><div class="ttl">薬チェック</div></div><div class="sub">${d.today.slice(0, 4)}年${Number(d.today.slice(5, 7))}月</div></div>`;
+  if (d.people.length > 1) {
+    html += '<div class="seg">' + d.people.map(x =>
+      `<button data-who="${esc(x.personId)}" class="${x.personId === state.who ? 'on' : ''}">${esc(x.name)} さん${esc(tzTag(x))}</button>`).join('') + '</div>';
+  }
+  if (!mon.rows.length) {
+    html += '<div class="card"><div class="empty">この1か月の薬はありません</div></div>';
+  } else {
+    html += `<div class="card cal"><div class="cal-h"><b>${Number(mon.first.slice(5, 7))}月</b><span class="sub">日をタップでくわしく</span></div><div class="cal-g">` +
+      [...'日月火水木金土'].map((c, i) => `<div class="cal-wd${i === 0 ? ' su' : i === 6 ? ' sa' : ''}">${c}</div>`).join('') +
+      mon.days.map(ds => dayHtml(ds, mon.rows, mine)).join('') + '</div>';
+    html += '<div class="legend"><span><i style="background:var(--gold2)"></i>ぴったり</span><span><i style="background:var(--safe)"></i>セーフ</span>' +
+      '<span><i style="background:var(--late)"></i>遅刻</span><span><i style="background:var(--bad)"></i>大遅刻・忘れ</span><span>✎直した</span>' +
+      (mine ? '' : `<span>${esc(p.name)} さんの分は見るだけ${tzTag(p) ? `・${esc(p.tzName)}の日付と時刻` : ''}</span>`) + '</div></div>';
+  }
+  html += tripHtml(p);
+  if (mine && d.missedYesterday.length && !mon.days.includes(d.yesterday)) {
+    html += `<div class="card warn"><h2>きのう ${dlabel(d.yesterday)} の押し忘れ</h2>` + d.missedYesterday.map(x =>
+      `<div class="med"><div class="h"><span class="nm">${esc(x.medName)}<small>${esc(x.time.replace(/^0/, ''))}</small></span>` +
+      `<button class="take late" data-s="${esc(x.scheduleId)}" data-d="${x.date}" data-a="edit">飲んだ</button></div></div>`).join('') +
+      '<div class="sub">飲んだのに押し忘れたときだけ、飲んだ時刻を入れて記録してください</div></div>';
+  }
+  const todayCell = (r) => r.cells.find(c => c.date === p.today) || { state: 'none' };
+  const todays = w.rows.filter(r => todayCell(r).state !== 'none');
+  if (todays.length) {
+    html += `<div class="card"><h2>${mine ? '今日の薬' : esc(p.name) + ' さんの今日の薬' + (tzTag(p) ? `<small style="font-weight:500;color:var(--sub)">(${esc(p.tzName)}の ${dlabel(p.today)})</small>` : '')}</h2>`;
+    const shown = {};
+    todays.forEach(r => {
+      const c = todayCell(r);
+      let btn = '';
+      if (mine) btn = c.state === 'ok'
+        ? `<button class="undo" data-s="${esc(r.scheduleId)}" data-d="${c.date}" data-a="edit">時刻を直す</button>`
+        : `<button class="take${pastPerfect(r) ? ' late' : ''}" data-s="${esc(r.scheduleId)}" data-d="${c.date}" data-a="take">飲んだ</button>`;
+      const took = c.state === 'ok'
+        ? `<div class="v ok">${hm(c.takenAt)}${c.fixed ? '<small> ✎直した</small>' : ''}</div>${c.grade ? `<span class="pill ${c.grade}">${esc(c.label)}${c.km != null ? ' ' + c.km + 'km' : ''}</span>` : ''}`
+        : `<div class="v ${c.state === 'ng' && pastPerfect(r) ? 'ng' : ''}">${c.state === 'ng' ? 'まだ' : 'これから'}</div>`;
+      const last = r.lastTakenAt
+        ? `<div class="v">${since(r.lastTakenAt)}</div><div class="k">${dayWord(r.lastTakenAt, p)} ${hm(r.lastTakenAt)} から</div>`
+        : '<div class="v"><small>記録なし</small></div>';
+      const chance = mine && c.state !== 'ok' ? `<div data-chance="${esc(r.scheduleId)}">${chanceHtml(r)}</div>` : '';
+      html += `<div class="med"><div class="h"><span class="nm">${esc(r.medName)}<small>${esc(r.time.replace(/^0/, ''))}</small></span>${btn}</div>${chance}
+        <div class="facts"><div class="fact"><div class="k">今日 飲んだ時間</div>${took}</div>
+        <div class="fact"><div class="k">前回飲んでから</div>${last}</div></div>${shown[r.stockKey] ? '' : stockHtml(r, mine)}</div>`;
+      shown[r.stockKey] = true;
+    });
+    html += '</div>';
+  }
+  if (d.line.ready) {
+    if (d.line.linked) {
+      html += `<div class="card msg"><span class="ic">LINE</span><span class="tx">${lineRuleText()}</span></div>`;
+    } else {
+      html += '<div class="card warn"><h2>LINE とつないでください</h2>つなぐと、飲み忘れたときに LINE でお知らせが届きます。<div style="margin-top:10px"><button class="take" id="relink">LINE とつなぐ</button></div></div>';
+    }
+  }
+  html += linkBox();
+  html += `<button class="more" id="hist">これまでの記録(2週間)</button>`;
+  if (d.line.ready && d.line.linked) html += '<button class="more" id="relink" style="font-weight:500;color:var(--sub);font-size:13px">LINE をつなぎ直す</button>';
+  $('#main').innerHTML = html;
+  $('#main').classList.toggle('stale', oldDay());
+  placeMap();
+  const rl = $('#relink'); if (rl) rl.onclick = showLinkCode;
+  $('#hist').onclick = renderHistory;
+}
+function lineRuleText() {
+  const d = state.data, me = d.me;
+  const others = d.people.filter(x => !x.isMe).map(x => esc(x.name) + ' さん').join('・') || '相手';
+  const hmq = (s) => s === '24:00' ? '0:00' : s.replace(/^0/, '');
+  let t = d.onTime ? '飲む時間に LINE でお知らせ。' : '';
+  t += `押さないと ${dur(d.selfAfterMin)}後から押すまで ${dur(d.selfRepeatMin)}ごとに届きます${me.repeatUntilMin ? `(${dur(me.repeatUntilMin)}まで)` : ''}。`;
+  t += me.notifyOthers ? `${dur(d.otherAfterMin)}過ぎると ${others}にも。` : `${others}には知らせません。`;
+  return t + `夜 ${hmq(d.quietFrom)}〜朝 ${hmq(d.quietTo)} は送りません`;
+}
+$('#main').addEventListener('click', async (ev) => {
+  const sw = ev.target.closest('[data-who]');
+  if (sw) { state.who = sw.dataset.who; state.mapScroll = null; state.leg = null; render(); return; }
+  const dy = ev.target.closest('[data-day]');
+  if (dy) { daySheet(dy.dataset.day); return; }
+  const lg = ev.target.closest('[data-leg]');
+  if (lg) { state.leg = Number(lg.dataset.leg); state.mapScroll = null; render(); return; }
+  const cd = ev.target.closest('[data-card]');
+  if (cd) { const [r, n] = cd.dataset.card.split('-').map(Number); cardSheet(state.data.rules.tours.usa.roads[r].stations[n]); return; }
+  if (ev.target.closest('.mapw, .maphint, .usa') && !ev.target.closest('[data-tclose]')) return;
+  const tp = ev.target.closest('[data-trip], [data-past]');
+  if (tp) {
+    const past = 'past' in tp.dataset, was = past ? state.pastOpen : state.tripOpen;
+    state.tripOpen = !past && !was; state.pastOpen = past && !was; state.leg = null; state.mapScroll = null;
+    render(); return;
+  }
+  const b = ev.target.closest('[data-a]');
+  if (!b || state.busy) return;
+  if (oldDay()) { toast('今日の中身にしています。少し待ってから押してください'); return; }
+  const sid = b.dataset.s, date = b.dataset.d;
+  const me0 = state.data.people.find(p => p.isMe);
+  const row = me0.month.rows.find(r => r.scheduleId === sid) || me0.week.rows.find(r => r.scheduleId === sid) || state.data.missedYesterday.find(x => x.scheduleId === sid);
+  if (b.dataset.a === 'stock') { stockSheet(sid, row); return; }
+  const what = `${date === state.data.today ? '今日' : 'きのう ' + dlabel(date)} の ${esc(row.time.replace(/^0/, ''))} ${esc(row.medName)}`;
+  if (b.dataset.a === 'take') {
+    await run(() => api.take(sid, date), () => markTaken(sid, date));
+  } else if (b.dataset.a === 'edit') {
+    if (date !== state.data.today && date !== state.data.yesterday) { toast('直せるのは今日ときのうの分だけです'); return; }
+    editTime(sid, date, row, what);
+  }
+});
+function stockHtml(r, mine) {
+  const st = r.stock, key = `data-s="${esc(r.scheduleId)}" data-a="stock"`;
+  if (!st || !st.tracked) {
+    return mine ? `<div class="stock none"><span>残りの数を入れると、いつまで足りるか分かります</span><button class="undo" ${key}>残りを入れる</button></div>` : '';
+  }
+  const left = Math.max(0, st.remaining);
+  let when;
+  if (st.level === 'out') when = '<div class="v">今日の分がありません</div>';
+  else if (st.outDate && st.lastDay) when = `<div class="v">${dlabel(st.lastDay).replace('(', '<small>(').replace(')', ')</small>')} <small>あと${st.daysLeft}日分</small></div>`;
+  else when = '<div class="v"><small>当分あります</small></div>';
+  return `<div class="stock ${st.level}"><div class="sk"><div class="k">薬の残り</div><div class="v">${left}<small>${esc(st.unit)}</small></div>${st.remaining < 0 ? '<div class="k">数え直してください</div>' : ''}</div>
+    <div class="sk" style="flex:2"><div class="k">このペースで最後に飲める日</div>${when}</div>${mine ? `<button class="undo" ${key}>増えた</button>` : ''}</div>`;
+}
+function stockSheet(sid, row) {
+  const st = row.stock || {};
+  let mode = st.tracked ? '処方' : '数え直し';
+  const box = $('#edit');
+  const draw = () => {
+    const add = mode === '処方';
+    $('#edit-panel').innerHTML = `<h3>${esc(row.medName)} の残り</h3>
+      <div class="now">${st.tracked ? `いまの残り ${Math.max(0, st.remaining)}${esc(st.unit)}` : 'まだ残りを入れていません'}(1回 ${st.perDose}${esc(st.unit)})</div>
+      <div class="seg"><button data-m="処方" class="${add ? 'on' : ''}">処方でもらった</button><button data-m="数え直し" class="${add ? '' : 'on'}">今の数を数えた</button></div>
+      <label for="sk-qty">${add ? 'もらった数' : '今 手元にある数'}(${esc(st.unit)})</label><input type="number" inputmode="numeric" min="0" max="9999" id="sk-qty" style="width:100%;font-size:26px;font-weight:800;padding:8px 12px;border:2px solid var(--line);border-radius:12px;font-family:inherit">
+      <div class="hint">${add ? '今の残りに足します。' : '今の残りをこの数にします(押し忘れなどで数がずれたとき)。'}そのあとは「飲んだ」を押すたびに 1回分(${st.perDose}${esc(st.unit)})ずつ減ります</div>
+      <div class="btns"><button id="sk-no">戻る</button><button class="yes" id="sk-yes">${add ? '足す' : 'この数にする'}</button></div>`;
+    $('#edit-panel').querySelectorAll('[data-m]').forEach(bt => bt.onclick = () => { mode = bt.dataset.m; draw(); });
+    $('#sk-no').onclick = close;
+    $('#sk-yes').onclick = async () => {
+      const n = Number($('#sk-qty').value);
+      if ($('#sk-qty').value === '' || !Number.isInteger(n) || n < (add ? 1 : 0) || n > 9999) { toast('数を入れてください'); return; }
+      close();
+      await run(() => api.addStock(sid, mode, n));
+    };
+  };
+  const close = () => { box.style.display = 'none'; $('#edit-panel').innerHTML = ''; };
+  box.onclick = (e) => { if (e.target === box) close(); };
+  draw();
+  box.style.display = 'flex';
+}
+function editTime(sid, date, row, what) {
+  const me = state.data.people.find(p => p.isMe);
+  const wr = me.month.rows.find(r => r.scheduleId === sid);
+  const c = (wr && wr.cells.find(x => x.date === date)) || {};
+  const took = c.state === 'ok';
+  const val = took ? c.takenAt.slice(11, 16) : row.time;
+  const cur = took ? `いまの記録 ${hm(c.takenAt)}${c.grade ? ` <span class="pill ${c.grade}">${esc(c.label)}</span>` : ''}` : 'まだ「飲んだ」になっていません';
+  const box = $('#edit');
+  $('#edit-panel').innerHTML = `<h3>${what}</h3><div class="now">${cur}</div>
+    <label for="ed-time">飲んだ時刻</label><input type="time" id="ed-time" value="${val}">
+    <div class="hint">${took ? '押すのが遅れたときなど、本当に飲んだ時刻に直せます。' : '飲んだのに押し忘れたときに、飲んだ時刻を入れて記録します。'}判定と進む道のりもその時刻で数え直します(直した分はカレンダーに ✎ が付きます)</div>
+    <div class="btns"><button id="ed-no">戻る</button><button class="yes" id="ed-yes">${took ? 'この時刻に直す' : 'この時刻で記録'}</button></div>
+    ${took ? '<button class="del" id="ed-del">「飲んだ」を取り消す</button>' : ''}`;
+  box.style.display = 'flex';
+  const close = () => { box.style.display = 'none'; $('#edit-panel').innerHTML = ''; };
+  $('#ed-no').onclick = close;
+  box.onclick = (e) => { if (e.target === box) close(); };
+  $('#ed-yes').onclick = async () => {
+    const v = $('#ed-time').value;
+    if (!/^\d{2}:\d{2}$/.test(v)) { toast('時刻を入れてください'); return; }
+    close();
+    await run(() => api.setTime(sid, date, v));
+  };
+  const del = $('#ed-del');
+  if (del) del.onclick = async () => {
+    close();
+    if (!(await ask(`${what} の「飲んだ」を取り消します。<br><span class="sub">押し間違えたときだけ使ってください</span>`, '取り消す', true))) return;
+    await run(() => api.undo(sid, date));
+  };
+}
+async function showLinkCode() {
+  try { state.link = await api.getLinkCode(); }
+  catch (e) { toast(e.message); return; }
+  render();
+}
+function linkBox() {
+  const r = state.link;
+  if (!r || new Date(r.expiresAt).getTime() < nowMs()) return '';
+  const add = r.addUrl ? `<li><a href="${esc(r.addUrl)}" target="_blank" rel="noopener">ここを押して「薬チェック」を友だち追加</a>(追加済みなら飛ばす)</li>` : '<li>LINE で「薬チェック」の公式アカウントを友だち追加(追加済みなら飛ばす)</li>';
+  return `<div class="card"><h2>LINE とつなぐ番号</h2><div class="linkcode">${esc(r.code)}</div>
+    <ol style="margin:0;padding-left:20px">${add}<li>「薬チェック」のトークに、この6桁の番号を送る</li><li>「つながりました」と返事が来たら完了</li></ol>
+    <div class="sub" style="margin-top:8px">番号は ${hm(r.expiresAt)} まで使えます。</div></div>`;
+}
+async function run(fn, first) {
+  if (oldDay()) { toast('今日の中身にしています。少し待ってから押してください'); return; }
+  state.busy = true;
+  let r = null;
+  if (first) { try { first(); render(); } catch (e) {   } }
+  try { r = await fn(); }
+  catch (e) { toast(e.message); }
+  finally { state.busy = false; }
+  let fresh = false;
+  if (r && r.today) {
+    try { show(r.today); fresh = true; } catch (e) {   }
+    clearTimeout(load._h);
+    if (state.view === 'week') load._h = setTimeout(load, 60000);
+  }
+  if (r) { if (r.game) showFx(r.game); else toast(r.message || '記録しました'); }
+  if (!fresh) await load();
+}
+function markTaken(sid, date) {
+  const d = state.data, me = d.people.find(p => p.isMe);
+  const iso = new Date(nowMs() + d.me.offsetMin * 60000).toISOString().slice(0, 19) + d.me.offset;
+  let time = null;
+  [me.week, me.month].forEach(w => w.rows.forEach(r => {
+    if (r.scheduleId !== sid) return;
+    time = r.time;
+    const c = r.cells.find(x => x.date === date);
+    if (!c) return;
+    const t = tierAt(Math.round((nowMs() - dueMs(date, r.time)) / 60000));
+    const km = me.trip && me.trip.gains && date >= d.today ? me.trip.gains[t.grade] : null;
+    Object.assign(c, { state: 'ok', takenAt: iso, grade: t.grade, label: t.label, km: km == null ? undefined : km });
+    if (!r.lastTakenAt || r.lastTakenAt < iso) r.lastTakenAt = iso;
+  }));
+  me.items.forEach(x => { if (x.scheduleId === sid && x.date === date) { x.taken = true; x.takenAt = iso; x.overdue = false; } });
+  d.missedYesterday = d.missedYesterday.filter(x => !(x.scheduleId === sid && x.date === date));
+  return time;
+}
+async function renderHistory() {
+  state.view = 'history';
+  clearTimeout(load._h);
+  const old = cache.get('hist');
+  if (old) drawHistory(old);
+  else $('#main').innerHTML = '<div class="loading">読み込み中…</div>';
+  try {
+    const h = await api.getHistory();
+    cache.set('hist', h);
+    if (state.view === 'history') drawHistory(h);
+  } catch (e) {
+    if (state.view !== 'history') return;
+    if (old) toast(e.message);
+    else { $('#main').innerHTML = `<div class="empty">${esc(e.message)}</div><button class="more" id="back">← もどる</button>`; $('#back').onclick = backToWeek; }
+  }
+}
+function backToWeek() {
+  state.view = 'week';
+  if (state.data) render(); else $('#main').innerHTML = '<div class="loading">読み込み中…</div>';
+  load();
+}
+function drawHistory(h) {
+  {
+    let html = '<div class="top"><div><div class="sub">直近2週間</div><div class="ttl">これまでの記録</div></div></div>';
+    html += '<div class="card"><table><tr><th>日付</th>' + h.people.map(p => `<th>${esc(p.name)} さん</th>`).join('') + '</tr>';
+    html += h.days.map(d => '<tr><td>' + dlabel(d.date) + (d.date === h.today ? ' <span class="cell-none">今日</span>' : '') + '</td>' + d.people.map(c => {
+      if (!c.due) return '<td class="cell-none">—</td>';
+      const all = c.taken === c.due;
+      const cls = all ? 'cell-ok' : c.missed.length ? 'cell-ng' : 'cell-none';
+      const miss = c.missed.length ? `<div class="miss">${c.missed.map(esc).join('<br>')}</div>` : '';
+      const pt = c.labels.length ? `<div class="pt" style="color:var(--sub)">${c.labels.map(esc).join('・')}</div>` : '';
+      return `<td><span class="${cls}">${all ? '✓ ' : ''}${c.taken}/${c.due}</span>${pt}${miss}</td>`;
+    }).join('') + '</tr>').join('');
+    html += '</table></div><div class="help">「飲んだ数/予定の数」とその日の判定。赤は時間を過ぎても押していない薬です。</div>';
+    html += '<button class="more" id="back">← カレンダーにもどる</button>';
+    $('#main').innerHTML = html;
+  }
+  $('#back').onclick = backToWeek;
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && state.view === 'week') load(); });
+(function start() {
+  if (SHELL && window.MC.wait) { window.MC.start = start; window.MC.wait = false; return; }
+  let d = null;
+  if (!SHELL) { try { const t = $('#boot').textContent.trim(); d = t ? JSON.parse(t) : null; } catch (e) { d = null; } }
+  if (d) {
+    try {
+      show(d);
+      ready();
+      load._h = setTimeout(load, 60000);
+      return;
+    } catch (e) {   }
+  }
+  if (SHELL) {
+    const old = cache.get('today');
+    if (old && old.d) {
+      try { show(old.d, old); ready(); } catch (e) { state.data = null; state.stale = false; $('#main').innerHTML = ''; }
+    }
+    load();
+    return;
+  }
+  $('#main').innerHTML = '<div class="loading">読み込み中…</div>';
+  load();
+})();
 </script>
 </body>
 </html>
