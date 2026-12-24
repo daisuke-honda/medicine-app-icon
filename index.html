@@ -257,6 +257,8 @@
     splash.className = "gone";
     setTimeout(function () { splash.style.display = "none"; }, 300);
   };
+  // 前の中身を覚えているときは、画面がすぐ出るので図柄を出さない(2026-12-24〜)
+  try { if (t && localStorage.getItem("mc1:today:" + t[1].slice(-12))) { splash.className = "gone"; splash.style.display = "none"; } } catch (e) {}
   setTimeout(hide, 15000);
   window.addEventListener("hashchange", function () { location.reload(); });   // 別の人のリンクに変えたとき
   if (!a || !t) {
@@ -290,19 +292,22 @@ const api = (() => {
   const netErr = () => Object.assign(new Error(NET), { net: true });
   const post = async (fn, args, withToday) => {
     let res;
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 30000);
     try {
-      res = await fetch(window.MC.api, { method: 'POST', body: JSON.stringify({ t: TOKEN, fn, args, withToday: !!withToday }) });
-    } catch (e) { throw netErr(); }
+      const body = JSON.stringify({ t: TOKEN, fn, args, withToday: !!withToday });
+      res = await fetch(window.MC.api, { method: 'POST', body, keepalive: fn === 'take', signal: stop.signal });
+    } catch (e) { clearTimeout(timer); throw netErr(); }
     let j;
-    try { j = await res.json(); } catch (e) { throw netErr(); }
+    try { j = await res.json(); } catch (e) { throw netErr(); } finally { clearTimeout(timer); }
     if (!j || !j.ok) throw new Error((j && j.error) || NET);
     if (j.today) j.r.today = j.today;
+    if (j.ahead) (j.today || j.r).ahead = j.ahead;
     return j.r;
   };
   const call = (fn, args, withToday) => SHELL ? post(fn, args, withToday) : gas('api_' + fn, TOKEN, ...args);
   return {
     getToday: () => call('getToday', []),
-    take: (scheduleId, date) => call('take', [scheduleId, date], true),
+    take: (scheduleId, date, pressedAt) => call('take', pressedAt ? [scheduleId, date, pressedAt] : [scheduleId, date], true),
     undo: (scheduleId, date) => call('undo', [scheduleId, date], true),
     setTime: (scheduleId, date, hhmm) => call('setTime', [scheduleId, date, hhmm], true),
     addStock: (scheduleId, action, qty) => call('addStock', [scheduleId, action, qty], true),
@@ -318,7 +323,10 @@ const cache = (() => {
   };
 })();
 const WD = '日月火水木金土';
-const state = { view: 'week', data: null, who: null, busy: false, link: null, clockGap: 0, tripOpen: false, leg: null, pastOpen: false };
+const state = { view: 'week', data: null, who: null, busy: false, link: null, clockGap: 0, tripOpen: false, leg: null, pastOpen: false,
+  seq: 0, unsent: false };
+const timing = { shown: 0, fresh: 0 };
+const sec = (ms) => (ms / 1000).toFixed(1);
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const wdOf = (ds) => { const [y, m, d] = ds.split('-').map(Number); return WD[new Date(y, m - 1, d).getDay()]; };
@@ -357,7 +365,10 @@ function ask(text, yesLabel, danger) {
 async function load() {
   clearTimeout(load._h);
   try {
-    show(await api.getToday());
+    if (!(BOX.length && await flush())) {
+      const seq = state.seq, d = await api.getToday();
+      if (seq === state.seq) show(d);
+    }
   } catch (e) {
     if (e.net && state.data) { if (state.view === 'week') toast(e.message); }
     else $('#main').innerHTML = `<div class="empty">${esc(e.message)}</div>` +
@@ -369,20 +380,40 @@ async function load() {
 }
 function show(d, old) {
   state.data = d;
-  state.stale = !!old;
   state.clockGap = old ? (old.gap || 0) : new Date(d.now).getTime() - Date.now();
-  if (!old) cache.set('today', { d, gap: state.clockGap });
+  if (!old) { cache.set('today', { d, gap: state.clockGap }); if (!timing.fresh) timing.fresh = performance.now(); }
+  roll();
+  overlay();
   if (!state.who || !d.people.some(p => p.personId === state.who)) state.who = d.me.personId;
   if (state.view === 'week') render();
 }
+const localDay = (me) => new Date(nowMs() + me.offsetMin * 60000).toISOString().slice(0, 10);
 function oldDay() {
   const d = state.data;
-  if (!state.stale || !d) return false;
-  return new Date(nowMs() + d.me.offsetMin * 60000).toISOString().slice(0, 10) !== d.today;
+  return !!d && localDay(d.me) !== d.today;
+}
+function roll() {
+  const d = state.data, a = d && d.ahead;
+  if (!a || !a.next || !oldDay() || localDay(a.next.me) !== a.next.today) return false;
+  const n = a.next;
+  if (!n.rules) n.rules = d.rules;
+  n.ahead = { fx: a.nextFx };
+  state.data = n;
+  const me = n.people.find(p => p.isMe);
+  [me.week, me.month].forEach(w => w.rows.forEach(r => r.cells.forEach(c => {
+    if (c.date === n.today && c.state === 'wait' && dueMs(c.date, r.time) <= nowMs()) c.state = 'ng';
+  })));
+  return true;
+}
+function checkDay() {
+  if (!oldDay()) return;
+  roll(); overlay();
+  if (state.view === 'week') render();
 }
 function ready() {
   if (ready.done) return;
   ready.done = true;
+  requestAnimationFrame(() => setTimeout(() => { timing.shown = performance.now(); }, 0));
   if (SHELL) { try { window.MC.ready(); } catch (e) {   } return; }
   try { if (window.top !== window) window.top.postMessage('medicine-ready', 'https://daisuke-honda.github.io'); } catch (e) {   }
 }
@@ -401,7 +432,7 @@ function dayHtml(ds, rows, mine) {
   let mk = '', tm = '';
   if (cells.length === 1) {
     mk = glyph(cells[0], mine, isToday, true);
-    if (cells[0].state === 'ok') tm = `<span class="tm">${hm(cells[0].takenAt)}${cells[0].fixed ? '<span class="fx">✎</span>' : ''}</span>`;
+    if (cells[0].state === 'ok') tm = `<span class="tm">${hm(cells[0].takenAt)}${cells[0].fixed ? '<span class="fx">✎</span>' : ''}${cells[0].pending ? '<span class="fx">↑</span>' : ''}</span>`;
   } else if (cells.length > 1) {
     mk = cells.map(c => glyph(c, mine, isToday, false)).join('');
     const n = cells.filter(c => c.state === 'ok').length;
@@ -423,7 +454,7 @@ function daySheet(ds) {
     const c = r.cells.find(x => x.date === ds);
     const canEdit = mine && (ds === d.today || ds === d.yesterday);
     let st;
-    if (c.state === 'ok') st = `<b>${hm(c.takenAt)}</b> に飲んだ${c.fixed ? ' ✎' : ''} ${c.grade ? `<span class="pill ${c.grade}">${esc(c.label)}</span>` : ''}`;
+    if (c.state === 'ok') st = `<b>${hm(c.takenAt)}</b> に飲んだ${c.fixed ? ' ✎' : ''}${c.pending ? `(${pendText()})` : ''} ${c.grade ? `<span class="pill ${c.grade}">${esc(c.label)}</span>` : ''}`;
     else if (c.state === 'ng') st = c.grade === 'miss' ? '<span class="pill miss">飲み忘れ</span>' : '<b style="color:var(--ngdark)">まだ</b>(時間を過ぎています)';
     else if (c.state === 'wait') st = 'これから';
     else st = '予定';
@@ -440,7 +471,7 @@ function daySheet(ds) {
   $('#dy-no').onclick = close;
   $('#edit-panel').querySelectorAll('[data-act]').forEach(b => b.onclick = async () => {
     const sid = b.dataset.s, row = p.month.rows.find(r => r.scheduleId === sid);
-    if (b.dataset.act === 'take') { close(); await run(() => api.take(sid, ds), () => markTaken(sid, ds)); return; }
+    if (b.dataset.act === 'take') { close(); await press(sid, ds); return; }
     editTime(sid, ds, row, `${ds === d.today ? '今日' : 'きのう ' + dlabel(ds)} の ${esc(row.time.replace(/^0/, ''))} ${esc(row.medName)}`);
   });
 }
@@ -697,6 +728,7 @@ function chanceHtml(r) {
 }
 function tick() {
   if (state.view !== 'week' || !state.data) return;
+  checkDay();
   document.querySelectorAll('[data-chance]').forEach(el => {
     const r = state.data.people.find(x => x.isMe).week.rows.find(x => x.scheduleId === el.dataset.chance);
     if (r) el.innerHTML = chanceHtml(r);
@@ -827,7 +859,7 @@ function render() {
         ? `<button class="undo" data-s="${esc(r.scheduleId)}" data-d="${c.date}" data-a="edit">時刻を直す</button>`
         : `<button class="take${pastPerfect(r) ? ' late' : ''}" data-s="${esc(r.scheduleId)}" data-d="${c.date}" data-a="take">飲んだ</button>`;
       const took = c.state === 'ok'
-        ? `<div class="v ok">${hm(c.takenAt)}${c.fixed ? '<small> ✎直した</small>' : ''}</div>${c.grade ? `<span class="pill ${c.grade}">${esc(c.label)}${c.km != null ? ' ' + c.km + 'km' : ''}</span>` : ''}`
+        ? `<div class="v ok">${hm(c.takenAt)}${c.fixed ? '<small> ✎直した</small>' : ''}${c.pending ? `<small> ${pendText()}</small>` : ''}</div>${c.grade ? `<span class="pill ${c.grade}">${esc(c.label)}${c.km != null ? ' ' + c.km + 'km' : ''}</span>` : ''}`
         : `<div class="v ${c.state === 'ng' && pastPerfect(r) ? 'ng' : ''}">${c.state === 'ng' ? 'まだ' : 'これから'}</div>`;
       const last = r.lastTakenAt
         ? `<div class="v">${since(r.lastTakenAt)}</div><div class="k">${dayWord(r.lastTakenAt, p)} ${hm(r.lastTakenAt)} から</div>`
@@ -850,8 +882,10 @@ function render() {
   html += linkBox();
   html += `<button class="more" id="hist">これまでの記録(2週間)</button>`;
   if (d.line.ready && d.line.linked) html += '<button class="more" id="relink" style="font-weight:500;color:var(--sub);font-size:13px">LINE をつなぎ直す</button>';
-  $('#main').innerHTML = html;
   $('#main').classList.toggle('stale', oldDay());
+  if (render.html === html && render.node && render.node === $('#main').firstChild) return;
+  $('#main').innerHTML = html;
+  render.html = html; render.node = $('#main').firstChild;
   placeMap();
   const rl = $('#relink'); if (rl) rl.onclick = showLinkCode;
   $('#hist').onclick = renderHistory;
@@ -890,7 +924,7 @@ $('#main').addEventListener('click', async (ev) => {
   if (b.dataset.a === 'stock') { stockSheet(sid, row); return; }
   const what = `${date === state.data.today ? '今日' : 'きのう ' + dlabel(date)} の ${esc(row.time.replace(/^0/, ''))} ${esc(row.medName)}`;
   if (b.dataset.a === 'take') {
-    await run(() => api.take(sid, date), () => markTaken(sid, date));
+    await press(sid, date);
   } else if (b.dataset.a === 'edit') {
     if (date !== state.data.today && date !== state.data.yesterday) { toast('直せるのは今日ときのうの分だけです'); return; }
     editTime(sid, date, row, what);
@@ -980,12 +1014,17 @@ function linkBox() {
 }
 async function run(fn, first) {
   if (oldDay()) { toast('今日の中身にしています。少し待ってから押してください'); return; }
+  if (BOX.length) {
+    await flush();
+    if (BOX.length) { toast('「飲んだ」をまだ送れていません。電波のよい所でもう一度ためしてください'); return; }
+  }
   state.busy = true;
+  state.seq++;
   let r = null;
   if (first) { try { first(); render(); } catch (e) {   } }
   try { r = await fn(); }
   catch (e) { toast(e.message); }
-  finally { state.busy = false; }
+  finally { state.busy = false; state.seq++; }
   let fresh = false;
   if (r && r.today) {
     try { show(r.today); fresh = true; } catch (e) {   }
@@ -995,21 +1034,85 @@ async function run(fn, first) {
   if (r) { if (r.game) showFx(r.game); else toast(r.message || '記録しました'); }
   if (!fresh) await load();
 }
-function markTaken(sid, date) {
+let BOX = cache.get('box') || [];
+const saveBox = () => cache.set('box', BOX);
+const pendText = () => state.unsent ? '送信待ち' : '送信中';
+async function press(sid, date) {
+  if (!SHELL) { await run(() => api.take(sid, date), () => markTaken(sid, date)); return; }
+  if (oldDay()) { toast('今日の中身にしています。少し待ってから押してください'); return; }
+  if (BOX.some(x => x.sid === sid && x.date === date)) return;
+  const ms = nowMs(), x = { sid, date, at: new Date(ms).toISOString() };
+  const fx = BOX.length ? null : previewFx(sid, date, ms);
+  x.shown = !!fx;
+  BOX.push(x); saveBox();
+  state.seq++;
+  try { overlay(); render(); if (fx) showFx(fx); } catch (e) {   }
+  if (!(await flush()) && !BOX.length) { await load(); return; }
+  clearTimeout(load._h);
+  if (state.view === 'week') load._h = setTimeout(load, 60000);
+}
+function previewFx(sid, date, ms) {
+  const d = state.data, a = d.ahead && d.ahead.fx && d.ahead.fx[sid];
+  const row = d.people.find(p => p.isMe).week.rows.find(r => r.scheduleId === sid);
+  if (!a || !row || date !== d.today) return null;
+  const late = Math.round((ms - dueMs(date, row.time)) / 60000), t = tierAt(late);
+  const g = a[t.grade === 'bad' ? 'late' : t.grade];
+  return g ? { ...g, grade: t.grade, label: t.label, late } : null;
+}
+function flush() {
+  if (!flush.p) flush.p = send().finally(() => { flush.p = null; });
+  return flush.p;
+}
+async function send() {
+  let fresh = false;
+  while (BOX.length) {
+    const x = BOX[0];
+    let r = null;
+    try { r = await api.take(x.sid, x.date, x.at); }
+    catch (e) {
+      if (!/記録できるのは|記録できません|このリンクは使えません/.test(e.message)) {
+        state.unsent = true;
+        if (state.view === 'week' && state.data) render();
+        toast('まだ送れていません。このアプリを開いているあいだに送り直します');
+        return false;
+      }
+      dropBox(x);
+      const old = cache.get('today');
+      if (old && old.d) show(old.d, old);
+      ask(`${dlabel(x.date)} ${esc(hmMs(Date.parse(x.at)))} の「飲んだ」は記録できませんでした。<br><span class="sub">${esc(e.message)}</span>`, 'わかりました');
+      fresh = false;
+      continue;
+    }
+    dropBox(x);
+    state.unsent = false;
+    fresh = !!r.today;
+    if (r.today) show(r.today);
+    else if (state.data) delete state.data.ahead;
+    if (!x.shown) { if (r.game) showFx(r.game); else toast(r.message || '記録しました'); }
+  }
+  return fresh;
+}
+function dropBox(x) { BOX = BOX.filter(y => y !== x); saveBox(); state.seq++; }
+function overlay() {
+  if (state.data) BOX.forEach(x => markTaken(x.sid, x.date, Date.parse(x.at), true));
+}
+function markTaken(sid, date, ms, pending) {
+  ms = ms || nowMs();
   const d = state.data, me = d.people.find(p => p.isMe);
-  const iso = new Date(nowMs() + d.me.offsetMin * 60000).toISOString().slice(0, 19) + d.me.offset;
+  const iso = new Date(ms + d.me.offsetMin * 60000).toISOString().slice(0, 19) + d.me.offset;
   let time = null;
   [me.week, me.month].forEach(w => w.rows.forEach(r => {
     if (r.scheduleId !== sid) return;
     time = r.time;
     const c = r.cells.find(x => x.date === date);
-    if (!c) return;
-    const t = tierAt(Math.round((nowMs() - dueMs(date, r.time)) / 60000));
+    if (!c || c.state === 'ok') return;
+    const t = tierAt(Math.round((ms - dueMs(date, r.time)) / 60000));
     const km = me.trip && me.trip.gains && date >= d.today ? me.trip.gains[t.grade] : null;
     Object.assign(c, { state: 'ok', takenAt: iso, grade: t.grade, label: t.label, km: km == null ? undefined : km });
+    if (pending) c.pending = true;
     if (!r.lastTakenAt || r.lastTakenAt < iso) r.lastTakenAt = iso;
   }));
-  me.items.forEach(x => { if (x.scheduleId === sid && x.date === date) { x.taken = true; x.takenAt = iso; x.overdue = false; } });
+  me.items.forEach(x => { if (x.scheduleId === sid && x.date === date && !x.taken) { x.taken = true; x.takenAt = iso; x.overdue = false; } });
   d.missedYesterday = d.missedYesterday.filter(x => !(x.scheduleId === sid && x.date === date));
   return time;
 }
@@ -1048,11 +1151,13 @@ function drawHistory(h) {
     }).join('') + '</tr>').join('');
     html += '</table></div><div class="help">「飲んだ数/予定の数」とその日の判定。赤は時間を過ぎても押していない薬です。</div>';
     html += '<button class="more" id="back">← カレンダーにもどる</button>';
+    if (SHELL && timing.shown) html += `<div class="help">このスマホで開いた速さ:画面 ${sec(timing.shown)}秒${timing.fresh ? ` / 最新の中身 ${sec(timing.fresh)}秒` : ''}</div>`;
     $('#main').innerHTML = html;
   }
   $('#back').onclick = backToWeek;
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && state.view === 'week') load(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && state.view === 'week') { checkDay(); load(); } });
+window.addEventListener('online', () => { if (BOX.length) flush().then(ok => { if (!ok && !BOX.length && state.view === 'week') load(); }); });
 (function start() {
   if (SHELL && window.MC.wait) { window.MC.start = start; window.MC.wait = false; return; }
   let d = null;
@@ -1068,7 +1173,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && st
   if (SHELL) {
     const old = cache.get('today');
     if (old && old.d) {
-      try { show(old.d, old); ready(); } catch (e) { state.data = null; state.stale = false; $('#main').innerHTML = ''; }
+      try { show(old.d, old); ready(); } catch (e) { state.data = null; $('#main').innerHTML = ''; }
     }
     load();
     return;
