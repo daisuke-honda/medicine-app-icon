@@ -61,6 +61,10 @@
   .take { border:0; border-radius:12px; background:var(--accent); color:#fff; font-size:16px; font-weight:800; padding:11px 18px; white-space:nowrap; }
   .take.late { background:var(--ngdark); }
   .undo { border:1px solid var(--line); background:#fff; border-radius:9px; color:var(--sub); font-size:13px; padding:6px 10px; white-space:nowrap; }
+  .pl { display:grid; grid-template-columns:1.1fr 1.2fr 1.2fr; gap:6px; align-items:center; padding:9px 0; border-top:1px solid var(--line); font-size:13.5px; font-weight:700; }
+  .pl small { display:block; font-size:11px; font-weight:500; color:var(--sub); }
+  .pl.nx { font-weight:500; }
+  .pl-ok { color:var(--ok); } .pl-ng { color:var(--ngdark); } .pl-w { color:var(--sub); font-weight:500; }
   .facts { display:flex; gap:8px; margin-top:8px; }
   .fact { flex:1; background:var(--bg); border-radius:12px; padding:8px 10px; }
   .fact .k { font-size:11.5px; color:var(--sub); }
@@ -397,6 +401,7 @@ function roll() {
   if (!a || !a.next || !oldDay() || localDay(a.next.me) !== a.next.today) return false;
   const n = a.next;
   if (!n.rules) n.rules = d.rules;
+  n.plain = d.plain;
   n.ahead = { fx: a.nextFx };
   state.data = n;
   const me = n.people.find(p => p.isMe);
@@ -872,6 +877,7 @@ function render() {
     });
     html += '</div>';
   }
+  html += plainHtml(d);
   if (d.line.ready) {
     if (d.line.linked) {
       html += `<div class="card msg"><span class="ic">LINE</span><span class="tx">${lineRuleText()}</span></div>`;
@@ -889,6 +895,27 @@ function render() {
   placeMap();
   const rl = $('#relink'); if (rl) rl.onclick = showLinkCode;
   $('#hist').onclick = renderHistory;
+}
+function plainHtml(d) {
+  const day = (iso) => { const w = dayWord(iso); return w === '今日' || w === 'きのう' ? w : iso.slice(0, 10) === localDay({ offsetMin: d.me.offsetMin + 1440 }) ? 'あす' : w; };
+  return (d.plain || []).map(m => {
+    const row = (r) => {
+      const due = new Date(r.due).getTime(), past = nowMs() - due, then = new Date(m.asOf).getTime() - due;
+      const WAIT = '<span class="pl-w">確認中</span>';
+      let a, b = '';
+      if (r.state === 'next') a = past < 0 ? '<span class="pl-w">これから送ります</span>' : WAIT;
+      else if (r.state === 'sending') a = past - then > 5 * 60000 ? WAIT : then < 10 * 60000 ? '<span class="pl-w">まもなく送ります</span>' : '<span class="pl-ng">まだ送れていません</span>';
+      else if (r.state === 'failed') a = '<span class="pl-ng">送れませんでした</span>';
+      else a = `<span class="pl-ok">✓ ${hm(r.sentAt)} に送信</span>`;
+      if (r.replyAt) b = `<span class="pl-ok">返事あり ${hm(r.replyAt)}</span>`;
+      else if (r.noLog) b = '<span class="pl-w">返事の記録なし</span>';
+      else if (r.state === 'sent') b = past < m.waitMin * 60000 ? '<span class="pl-w">返事待ち</span>' : then < m.waitMin * 60000 ? WAIT : '<span class="pl-ng">返事なし</span>';
+      if (r.warnedAt) b += `<small>${esc(r.warnedTo)}さんに連絡 ${hm(r.warnedAt)}</small>`;
+      const h = Number(r.time.slice(0, 2));
+      return `<div class="pl${r.state === 'next' ? ' nx' : ''}"><div class="pl-t">${day(r.due)} ${hm(r.due)}${m.sameTz ? '' : `<small>${esc(m.tzName)}の${h < 12 ? '朝' : h < 17 ? '昼' : '夜'}</small>`}</div><div>${a}</div><div>${b}</div></div>`;
+    };
+    return `<div class="card"><h2>${esc(m.name)}さんへの「${esc(m.text)}」${m.sameTz ? '' : `<small style="font-weight:500;color:var(--sub)">(${esc(d.me.tzName)}の時刻)</small>`}</h2>${m.rows.map(row).join('')}</div>`;
+  }).join('');
 }
 function lineRuleText() {
   const d = state.data, me = d.me;
