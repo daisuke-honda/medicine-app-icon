@@ -63,6 +63,7 @@
   .undo { border:1px solid var(--line); background:#fff; border-radius:9px; color:var(--sub); font-size:13px; padding:6px 10px; white-space:nowrap; }
   .pl { display:grid; grid-template-columns:1.1fr 1.2fr 1.2fr; gap:6px; align-items:center; padding:9px 0; border-top:1px solid var(--line); font-size:13.5px; font-weight:700; }
   .pl small { display:block; font-size:11px; font-weight:500; color:var(--sub); }
+  .pl .pl-n { color:var(--ngdark); font-weight:700; }
   .pl.nx { font-weight:500; }
   .pl-ok { color:var(--ok); } .pl-ng { color:var(--ngdark); } .pl-w { color:var(--sub); font-weight:500; }
   .facts { display:flex; gap:8px; margin-top:8px; }
@@ -907,6 +908,7 @@ function plainHtml(d) {
       else if (r.state === 'sending') a = past - then > 5 * 60000 ? WAIT : then < 10 * 60000 ? '<span class="pl-w">まもなく送ります</span>' : '<span class="pl-ng">まだ送れていません</span>';
       else if (r.state === 'failed') a = '<span class="pl-ng">送れませんでした</span>';
       else a = `<span class="pl-ok">✓ ${hm(r.sentAt)} に送信</span>`;
+      if (r.nudgedAt) a += `<small class="pl-n">✓ ${hm(r.nudgedAt)} に催促</small>`;
       if (r.replyAt) b = `<span class="pl-ok">返事あり ${hm(r.replyAt)}</span>`;
       else if (r.noLog) b = '<span class="pl-w">返事の記録なし</span>';
       else if (r.state === 'sent') b = past < m.waitMin * 60000 ? '<span class="pl-w">返事待ち</span>' : then < m.waitMin * 60000 ? WAIT : '<span class="pl-ng">返事なし</span>';
