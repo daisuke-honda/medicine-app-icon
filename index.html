@@ -928,6 +928,7 @@ function plainHtml(d) {
 }
 function lineRuleText() {
   const d = state.data, me = d.me;
+  if (me.noRemind) return '薬の時刻・押し忘れの LINE は届きません';
   const others = d.people.filter(x => !x.isMe).map(x => esc(x.name) + ' さん').join('・') || '相手';
   const hmq = (s) => s === '24:00' ? '0:00' : s.replace(/^0/, '');
   let t = d.onTime ? '飲む時間に LINE でお知らせ。' : '';
