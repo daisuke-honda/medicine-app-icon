@@ -71,6 +71,8 @@
   .fact .k { font-size:11.5px; color:var(--sub); }
   .fact .v { font-size:18px; font-weight:800; }
   .fact .v small { font-size:12px; font-weight:600; color:var(--sub); }
+  .fact .s { font-size:11px; color:var(--sub); }
+  .pl-f { margin:8px 0 10px; }
   .fact .v.ok { color:var(--ok); } .fact .v.ng { color:var(--ngdark); }
   :root { --gold1:#ffe27a; --gold2:#f5a623; --safe:#62b8ec; --late:#ff9f4a; --bad:#ef5350; }
   .g-perfect { background:linear-gradient(160deg,var(--gold1),var(--gold2)); color:#fff; text-shadow:0 1px 2px rgba(150,80,0,.45); box-shadow:inset 0 -3px 0 rgba(0,0,0,.08); }
@@ -916,7 +918,12 @@ function plainHtml(d) {
       const h = Number(r.time.slice(0, 2));
       return `<div class="pl${r.state === 'next' ? ' nx' : ''}"><div class="pl-t">${day(r.due)} ${hm(r.due)}${m.sameTz ? '' : `<small>${esc(m.tzName)}の${h < 12 ? '朝' : h < 17 ? '昼' : '夜'}</small>`}</div><div>${a}</div><div>${b}</div></div>`;
     };
-    return `<div class="card"><h2>${esc(m.name)}さんへの「${esc(m.text)}」${m.sameTz ? '' : `<small style="font-weight:500;color:var(--sub)">(${esc(d.me.tzName)}の時刻)</small>`}</h2>${m.rows.map(row).join('')}</div>`;
+    const rep = m.rows.filter(r => r.replyAt).map(r => r.replyAt).sort((x, y) => new Date(y) - new Date(x))[0];
+    const next = m.rows.find(r => r.state === 'next'), left = next ? Math.ceil((new Date(next.due).getTime() - nowMs()) / 60000) : 0;
+    const big = (min) => { const h = Math.floor(min / 60), n = min % 60; return (h ? `${h}<small>時間</small>` : '') + (n || !h ? `${n}<small>分</small>` : ''); };
+    const facts = `<div class="facts pl-f"><div class="fact"><div class="k">飲んでから</div>${rep ? `<div class="v">${since(rep)}</div><div class="s">返事 ${day(rep)} ${hm(rep)}</div>` : '<div class="v">—</div><div class="s">最近の返事なし</div>'}</div>` +
+      `<div class="fact"><div class="k">次の服用時間まで</div>${left > 0 ? `<div class="v">${big(left)}</div><div class="s">${day(next.due)} ${hm(next.due)}</div>` : '<div class="v">—</div><div class="s">確認中</div>'}</div></div>`;
+    return `<div class="card"><h2>${esc(m.name)}さんへの「${esc(m.text)}」${m.sameTz ? '' : `<small style="font-weight:500;color:var(--sub)">(${esc(d.me.tzName)}の時刻)</small>`}</h2>${facts}${m.rows.map(row).join('')}</div>`;
   }).join('');
 }
 function lineRuleText() {
